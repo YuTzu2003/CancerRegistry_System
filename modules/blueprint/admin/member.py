@@ -1,6 +1,8 @@
 import datetime
 import json
 import logging
+import os
+import shutil
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from modules.services.db import get_conn
 from modules.services.audit import write_audit_log
@@ -83,20 +85,70 @@ def admin_save_user():
     write_audit_log(action, {"target_user": user_id, "name": name, "position": position, "location": location})
     return redirect(url_for("member.member"))
 
+def purge_user_owned_data(cursor, user_db_id, user_login_id):
+    cursor.execute("SELECT TaskID, TaskType FROM dbo.LLMTaskWorker WHERE OwnerID = ?", (user_db_id,))
+    task_dirs = [(str(row[1]), str(row[0])) for row in cursor.fetchall()]
+
+    cursor.execute("SELECT StoragePath FROM dbo.DashboardFile WHERE UserID = ?", (user_db_id,))
+    dashboard_paths = [row[0] for row in cursor.fetchall() if row[0]]
+
+    cursor.execute("SELECT [Path] FROM [Job] WHERE [UserID] = ?", (user_db_id,))
+    job_paths = [row[0] for row in cursor.fetchall() if row[0]]
+
+    cursor.execute("DELETE FROM dbo.LLMTaskWorker WHERE OwnerID = ?", (user_db_id,))
+    cursor.execute("DELETE FROM dbo.DashboardFile WHERE UserID = ?", (user_db_id,))
+    cursor.execute("DELETE FROM [Job] WHERE [UserID] = ?", (user_db_id,))
+    if user_login_id:
+        cursor.execute("DELETE FROM dbo.User_applications WHERE UserID = ?", (user_login_id,))
+    cursor.execute("""
+        IF OBJECT_ID(N'dbo.AccountVerificationCodes', N'U') IS NOT NULL
+            DELETE FROM dbo.AccountVerificationCodes WHERE UserID = ?
+    """, (user_db_id,))
+    return task_dirs, dashboard_paths, job_paths
+
+
+def remove_user_files(task_dirs, dashboard_paths, job_paths):
+    from modules.blueprint.dashboard.llm_tasks import _remove_task_directory
+    from modules.services.dashboard import _absolute_dashboard_path
+
+    for task_type, task_id in task_dirs:
+        try:
+            _remove_task_directory(task_type, task_id)
+        except Exception:
+            logging.warning("Could not remove task directory %s/%s", task_type, task_id, exc_info=True)
+    for storage_path in dashboard_paths:
+        try:
+            fpath = _absolute_dashboard_path(storage_path)
+            if fpath and os.path.isfile(fpath):
+                os.remove(fpath)
+                try:
+                    os.rmdir(os.path.dirname(fpath))
+                except OSError:
+                    pass
+        except Exception:
+            logging.warning("Could not remove dashboard file %s", storage_path, exc_info=True)
+    for path in job_paths:
+        fixed_path = path.replace('work/', 'tasks/').replace('work\\', 'tasks\\')
+        if os.path.exists(fixed_path):
+            shutil.rmtree(fixed_path, ignore_errors=True)
+
+
 @member_bp.route("/member/delete/<user_id>", methods=["POST"])
 @login_required
 @admin_required
 def admin_delete_user(user_id):
-    """Delete a user and their one-time verification codes as one transaction."""
     conn = get_conn()
+    task_dirs, dashboard_paths, job_paths = [], [], []
     try:
         cursor = conn.cursor()
-        cursor.execute("""
-            IF OBJECT_ID(N'dbo.AccountVerificationCodes', N'U') IS NOT NULL
-                DELETE FROM dbo.AccountVerificationCodes WHERE UserID = ?
-        """, (user_id,))
+        cursor.execute("SELECT UserID FROM dbo.Users WHERE ID = ?", (user_id,))
+        row = cursor.fetchone()
+        if not row:
+            flash("查無指定使用者，未進行刪除。", "warning")
+            return redirect(url_for("member.member"))
+        user_login_id = row[0]
+        task_dirs, dashboard_paths, job_paths = purge_user_owned_data(cursor, user_id, user_login_id)
         cursor.execute("DELETE FROM [dbo].[Users] WHERE [ID] = ?", (user_id,))
-        deleted = cursor.rowcount
         conn.commit()
     except Exception:
         conn.rollback()
@@ -106,9 +158,7 @@ def admin_delete_user(user_id):
     finally:
         conn.close()
 
-    if deleted:
-        write_audit_log("member_member_delete", {"target_user_id": user_id})
-        flash("使用者已成功刪除", "success")
-    else:
-        flash("查無指定使用者，未進行刪除。", "warning")
+    remove_user_files(task_dirs, dashboard_paths, job_paths)
+    write_audit_log("member_member_delete", {"target_user_id": user_id})
+    flash("使用者及其所有資料已成功刪除", "success")
     return redirect(url_for("member.member"))
