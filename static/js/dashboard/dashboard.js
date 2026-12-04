@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', function() {
           legend: { show: false },
           toolbox: {
             feature: {
-              dataView: { show: true, readOnly: false, title: window.DashboardRenderer.t('dataView'), lang: [window.DashboardRenderer.t('dataView'), window.DashboardRenderer.t('close'), window.DashboardRenderer.t('refresh')] },
+              dataView: { show: true, readOnly: true, title: window.DashboardRenderer.t('dataView'), lang: [window.DashboardRenderer.t('dataView'), window.DashboardRenderer.t('close'), window.DashboardRenderer.t('refresh')], ...window.EChartsDataView.viewOnly },
               saveAsImage: { show: true, title: window.DashboardRenderer.t('downloadImage') }
             }
           },
@@ -1468,7 +1468,7 @@ window.DashboardRenderer.getGenderAgeChartOption = function(genderAgeData) {
             right: 16,
             top: 0,
             feature: {
-              dataView: { show: true, readOnly: false, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')] },
+              dataView: { show: true, readOnly: true, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')], ...window.EChartsDataView.viewOnly },
               saveAsImage: { show: true, title: this.t('downloadImage') }
             }
           },
@@ -1577,7 +1577,7 @@ window.DashboardRenderer.renderDiagnosisClassificationChart = function(chartData
             toolbox: {
                 show: true,
                 feature: {
-                    dataView: { show: true, readOnly: false, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')] },
+                    dataView: { show: true, readOnly: true, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')], ...window.EChartsDataView.viewOnly },
                     saveAsImage: { show: true, title: this.t('downloadImage') }
                 }
             },
@@ -1922,7 +1922,9 @@ window.DashboardRenderer.renderStageDistributionReport = function(stageData, yea
         const titleOptions = { year: yearTitle, cancer: titleCancer, system: this.getStageSystemTitle(systemName) };
         const noteText = this.t('stageStatisticsNote', {
             analyzable: data.analyzable_count, unknown: data.unknown_count,
-            notApplicable: data.not_applicable_count, included: data.included_count
+            notApplicable: data.not_applicable_count,
+            excluded: data.unknown_count + data.not_applicable_count,
+            included: data.included_count
         });
         if (tableCaption) tableCaption.innerHTML = `${this.t('stageTableTitle', titleOptions)}${this.sourceLine()}`;
         if (chartCaption) chartCaption.textContent = this.t('stageFigureTitle', titleOptions);
@@ -1962,7 +1964,7 @@ window.DashboardRenderer.renderStageDistributionReport = function(stageData, yea
                 toolbox: {
                     right: 16,
                     feature: {
-                        dataView: { show: true, readOnly: true, title: this.t('dataView') },
+                        dataView: { show: true, readOnly: true, title: this.t('dataView'), ...window.EChartsDataView.viewOnly },
                         saveAsImage: { show: true, title: this.t('downloadImage') }
                     }
                 },
@@ -2024,7 +2026,9 @@ window.DashboardRenderer.renderStageSexReport = function(stageData, yearTitle, c
         const sexLabel = sex => sex === '男性' ? this.t('male') : sex === '女性' ? this.t('female') : sex;
         const noteText = this.t('stageStatisticsNote', {
             analyzable: data.analyzable_count, unknown: data.unknown_count,
-            notApplicable: data.not_applicable_count, included: data.included_count
+            notApplicable: data.not_applicable_count,
+            excluded: data.unknown_count + data.not_applicable_count,
+            included: data.included_count
         });
         if (tableCaption) tableCaption.innerHTML = `${this.t('stageSexTableTitle', titleOptions)}${this.sourceLine()}`;
         if (chartCaption) chartCaption.textContent = this.t('stageSexFigureTitle', titleOptions);
@@ -2139,7 +2143,7 @@ window.DashboardRenderer.renderStageSexReport = function(stageData, yearTitle, c
                 toolbox: {
                     right: 16,
                     feature: {
-                        dataView: { show: true, readOnly: true, title: this.t('dataView') },
+                        dataView: { show: true, readOnly: true, title: this.t('dataView'), ...window.EChartsDataView.viewOnly },
                         saveAsImage: { show: true, title: this.t('downloadImage') }
                     }
                 },
@@ -2180,7 +2184,9 @@ window.DashboardRenderer.renderStageAgeReport = function(stageData, yearTitle, c
         const titleOptions = { year: yearTitle, cancer: titleCancer, system: this.getStageSystemTitle(systemName) };
         const noteText = this.t('stageStatisticsNote', {
             analyzable: data.analyzable_count, unknown: data.unknown_count,
-            notApplicable: data.not_applicable_count, included: data.included_count
+            notApplicable: data.not_applicable_count,
+            excluded: data.unknown_count + data.not_applicable_count,
+            included: data.included_count
         });
 
         if (tableCaption) tableCaption.innerHTML = `${this.t('stageAgeTableTitle', titleOptions)}${this.sourceLine()}`;
@@ -2313,7 +2319,7 @@ window.DashboardRenderer.renderStageAgeReport = function(stageData, yearTitle, c
                 toolbox: {
                     right: 16,
                     feature: {
-                        dataView: { show: true, readOnly: true, title: this.t('dataView') },
+                        dataView: { show: true, readOnly: true, title: this.t('dataView'), ...window.EChartsDataView.viewOnly },
                         saveAsImage: { show: true, title: this.t('downloadImage') }
                     }
                 },
@@ -2778,7 +2784,7 @@ window.DashboardRenderer.renderSurvivalChart = function(survivalData, yearTitle,
             toolbox: {
                 right: 12,
                 feature: {
-                    dataView: { show: true, readOnly: true, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')] },
+                    dataView: { show: true, readOnly: true, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')], ...window.EChartsDataView.viewOnly },
                     saveAsImage: { show: true, title: this.t('downloadImage') }
                 }
             },
@@ -3027,7 +3033,7 @@ window.DashboardRenderer.updateHistologyChart = function(histologyData, noDataRe
             toolbox: {
                 show: true,
                 feature: {
-                    dataView: { show: true, readOnly: false, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')] },
+                    dataView: { show: true, readOnly: true, title: this.t('dataView'), lang: [this.t('dataView'), this.t('close'), this.t('refresh')], ...window.EChartsDataView.viewOnly },
                     saveAsImage: { show: true, title: this.t('downloadImage') }
                 }
             },

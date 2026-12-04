@@ -1,5 +1,3 @@
-"""Dashboard annual-report and comparison LLM task workflow."""
-
 from __future__ import annotations
 import json
 import logging
@@ -8,12 +6,9 @@ import shutil
 import time
 import traceback
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from modules.blueprint.dashboard.definition.stage_systems import (
-    STAGE_SYSTEM_CANCER_KEYS,
-    cancer_key_applies_to_stage_system,
-)
+from modules.blueprint.dashboard.definition.stage_systems import (STAGE_SYSTEM_CANCER_KEYS,cancer_key_applies_to_stage_system,)
 
 # ── LLM 任務佇列、JSONL 保存、取消與重試 ────────────────────────────
 TASK_ROOT = Path(__file__).resolve().parents[3] / 'tasks' / 'dashboard'
@@ -335,7 +330,7 @@ def get_llm_task_payload(task_id, owner_id):
     conn = get_conn()
     try:
         cursor = conn.cursor()
-        cursor.execute('SELECT TaskType FROM dbo.LLMTaskWorker WHERE TaskID=? AND OwnerID=?', (str(task_id), str(owner_id)))
+        cursor.execute("SELECT TaskType FROM dbo.LLMTaskWorker WHERE TaskID=? AND OwnerID=? AND TaskType <> 'export_render'", (str(task_id), str(owner_id)))
         row = cursor.fetchone()
         return (_read_task_data(row[0], task_id).get('PayloadJson') or {}) if row else None
     finally:
@@ -348,7 +343,7 @@ def get_llm_task(task_id, owner_id):
         cursor = conn.cursor()
         cursor.execute(
             'SELECT TaskID,TaskType,Status,ProgressTotal,WorkerID,CreatedAt,CompletedAt '
-            'FROM dbo.LLMTaskWorker WHERE TaskID=? AND OwnerID=?',
+            "FROM dbo.LLMTaskWorker WHERE TaskID=? AND OwnerID=? AND TaskType <> 'export_render'",
             (str(task_id), str(owner_id)),
         )
         row = cursor.fetchone()
@@ -393,7 +388,7 @@ def list_llm_tasks(owner_id, limit=20, offset=0):
             '''WITH ordered_tasks AS (
                    SELECT TaskID,TaskType,Status,ProgressTotal,WorkerID,CreatedAt,CompletedAt,
                           ROW_NUMBER() OVER (ORDER BY CreatedAt DESC, TaskID DESC) AS row_number
-                   FROM dbo.LLMTaskWorker WHERE OwnerID=?
+                   FROM dbo.LLMTaskWorker WHERE OwnerID=? AND TaskType <> 'export_render'
                )
                SELECT TaskID,TaskType,Status,ProgressTotal,WorkerID,CreatedAt,CompletedAt
                FROM ordered_tasks
@@ -414,7 +409,7 @@ def claim_next_llm_task(worker_id):
         cursor.execute(
             """;WITH candidate AS (
                     SELECT TOP (1) * FROM dbo.LLMTaskWorker WITH (UPDLOCK, READPAST, ROWLOCK)
-                    WHERE Status='queued'
+                    WHERE Status='queued' AND TaskType <> 'export_render'
                     ORDER BY CreatedAt
                 )
                 UPDATE candidate SET Status='running', WorkerID=?
@@ -552,13 +547,68 @@ def recover_running_llm_tasks(worker_id):
         cursor = conn.cursor()
         cursor.execute(
             "UPDATE dbo.LLMTaskWorker SET Status='queued', WorkerID=NULL "
-            "WHERE Status='running' AND WorkerID=?",
+            "WHERE Status='running' AND WorkerID=? AND TaskType <> 'export_render'",
             (worker_id,),
         )
         conn.commit()
         return cursor.rowcount
     finally:
         conn.close()
+
+
+def _llm_task_retention_seconds():
+    """How long a finished non-annual_report task is kept before cleanup.
+
+    Defaults to one day (mirrors the export TTL); override with the
+    LLM_TASK_RETENTION_DAYS env var (e.g. 7). annual_report tasks are the only
+    analysis records meant to persist, so they are never swept.
+    """
+    raw = os.environ.get("LLM_TASK_RETENTION_DAYS")
+    if raw and raw.strip():
+        try:
+            days = float(raw)
+            if days > 0:
+                return days * 24 * 3600
+        except ValueError:
+            pass
+    return 24 * 3600
+
+
+def cleanup_expired_llm_tasks(now=None):
+    """Delete finished LLM tasks (row + files) older than the retention window.
+
+    annual_report tasks are kept indefinitely; export_render tasks are swept by
+    cleanup_expired_export_tasks instead. Only terminal rows
+    (completed/partial_failed/failed) are removed, so queued/running payloads are
+    never touched. Returns the number of tasks removed.
+    """
+    # Compute the cutoff ONCE and pass it to both statements so SELECT and DELETE
+    # match exactly the same rows (no re-evaluated-clock window between them).
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    cutoff = current - timedelta(seconds=_llm_task_retention_seconds())
+    terminal_filter = (
+        "TaskType NOT IN ('annual_report', 'export_render') "
+        "AND Status IN ('completed', 'partial_failed', 'failed') AND CompletedAt < ?"
+    )
+    conn = get_conn()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(f"SELECT TaskID, TaskType FROM dbo.LLMTaskWorker WHERE {terminal_filter}", (cutoff,))
+        tasks = [(str(row[0]), row[1]) for row in cursor.fetchall()]
+        if not tasks:
+            return 0
+        # DELETE by the same predicate (not an id list): self-guarded against a
+        # state change between the two statements, and never hits SQL Server's
+        # 2100-parameter limit no matter how many rows expired.
+        cursor.execute(f"DELETE FROM dbo.LLMTaskWorker WHERE {terminal_filter}", (cutoff,))
+        conn.commit()
+    finally:
+        conn.close()
+    for task_id, task_type in tasks:
+        _remove_task_directory(task_type, task_id)
+    return len(tasks)
 
 
 def _default_worker_id():
@@ -586,14 +636,14 @@ def delete_llm_task(task_id, owner_id):
     try:
         cursor = conn.cursor()
         cursor.execute(
-            'SELECT TaskType,Status FROM dbo.LLMTaskWorker WITH (UPDLOCK, HOLDLOCK) WHERE TaskID=? AND OwnerID=?',
+            "SELECT TaskType,Status FROM dbo.LLMTaskWorker WITH (UPDLOCK, HOLDLOCK) WHERE TaskID=? AND OwnerID=? AND TaskType <> 'export_render'",
             (task_id, str(owner_id)),
         )
         row = cursor.fetchone()
         if not row:
             _clear_cancellation(task_id)
             return False
-        cursor.execute('DELETE FROM dbo.LLMTaskWorker WHERE TaskID=? AND OwnerID=?', (task_id, str(owner_id)))
+        cursor.execute("DELETE FROM dbo.LLMTaskWorker WHERE TaskID=? AND OwnerID=? AND TaskType <> 'export_render'", (task_id, str(owner_id)))
         conn.commit()
         removed = _remove_task_directory(row[0], task_id)
         if row[1] != 'running':
@@ -609,7 +659,7 @@ def migrate_llm_task_files():
     conn = get_conn()
     try:
         cursor = conn.cursor()
-        cursor.execute('SELECT TaskID,TaskType,ProgressCurrent,PayloadJson FROM dbo.LLMTaskWorker')
+        cursor.execute("SELECT TaskID,TaskType,ProgressCurrent,PayloadJson FROM dbo.LLMTaskWorker WHERE TaskType <> 'export_render'")
         tasks = cursor.fetchall()
     finally:
         conn.close()

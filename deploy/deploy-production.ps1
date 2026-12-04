@@ -70,6 +70,8 @@ $publicPort = [int](Get-EnvironmentValue "PUBLIC_HTTP_PORT")
 $backendBasePort = [int](Get-EnvironmentValue "BACKEND_BASE_PORT")
 $workerCount = [int](Get-EnvironmentValue "APP_WORKERS")
 $llmWorkerCount = [int](Get-EnvironmentValue "LLM_WORKERS")
+$exportWorkerRaw = Get-EnvironmentValue "EXPORT_WORKERS"
+$exportWorkerCount = if ([string]::IsNullOrWhiteSpace($exportWorkerRaw)) { 1 } else { [int]$exportWorkerRaw }
 $waitressHost = Get-EnvironmentValue "WAITRESS_HOST"
 $trustedProxy = Get-EnvironmentValue "TRUSTED_PROXY"
 if ($appEnvironment -ne "production" -or $appDebug -notmatch '^(false|0|no|off)$') { throw "Set APP_ENV=production and APP_DEBUG=false in .env before deployment." }
@@ -79,6 +81,7 @@ if ($publicPort -lt 1 -or $publicPort -gt 65535) { throw "PUBLIC_HTTP_PORT must 
 if ($backendBasePort -lt 1 -or ($backendBasePort + $workerCount - 1) -gt 65535) { throw "BACKEND_BASE_PORT and APP_WORKERS must stay within TCP port range." }
 if ($workerCount -lt 1 -or $workerCount -gt 8) { throw "APP_WORKERS must be between 1 and 8." }
 if ($llmWorkerCount -lt 1 -or $llmWorkerCount -gt 8) { throw "LLM_WORKERS must be between 1 and 8." }
+if ($exportWorkerCount -lt 1 -or $exportWorkerCount -gt 8) { throw "EXPORT_WORKERS must be between 1 and 8." }
 if ($waitressHost -notmatch '^127\.0\.0\.1$' -or $trustedProxy -notmatch '^127\.0\.0\.1$') { throw "WAITRESS_HOST and TRUSTED_PROXY must be 127.0.0.1 in production." }
 if ((Get-EnvironmentValue "PROXY_COUNT") -ne "1") { throw "PROXY_COUNT must be 1 in production." }
 if ($databaseUri -match 'ODBC\+Driver\+18' -and -not $driver18) { throw "SQLALCHEMY_DATABASE_URI requires ODBC Driver 18, but it is not installed." }
@@ -148,6 +151,7 @@ if ($occupiedBackends.Count -gt 0) {
 & (Join-Path $PSScriptRoot "register-autostart.ps1")
 Get-ScheduledTask -TaskName "CancerRegistrySystem-??" -ErrorAction Stop | ForEach-Object { Start-ScheduledTask -TaskName $_.TaskName }
 Get-ScheduledTask -TaskName "CancerRegistrySystem-LLM-??" -ErrorAction Stop | ForEach-Object { Start-ScheduledTask -TaskName $_.TaskName }
+Get-ScheduledTask -TaskName "CancerRegistrySystem-EXPORT-??" -ErrorAction Stop | ForEach-Object { Start-ScheduledTask -TaskName $_.TaskName }
 
 $allHealthy = $false
 for ($attempt = 1; $attempt -le 30; $attempt++) {
@@ -169,6 +173,7 @@ if (-not $allHealthy) {
 }
 if (-not (Test-Health "http://127.0.0.1:${publicPort}/health")) { throw "IIS + ARR did not become ready on public port $publicPort." }
 if (@(Get-ScheduledTask -TaskName "CancerRegistrySystem-LLM-??" -ErrorAction Stop).Count -ne $llmWorkerCount) { throw "Not every LLM worker scheduled task was registered." }
+if (@(Get-ScheduledTask -TaskName "CancerRegistrySystem-EXPORT-??" -ErrorAction Stop).Count -ne $exportWorkerCount) { throw "Not every export worker scheduled task was registered." }
 Test-DatabaseConnection
 if ($SkipLlmReadinessCheck) {
     Write-Warning "Skipping LLM provider readiness check. Configure and verify the LLM provider before using LLM features."

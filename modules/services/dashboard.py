@@ -55,6 +55,18 @@ def _cleanup_export_drafts(user_id):
         if draft_path.stat().st_mtime < cutoff:
             draft_path.unlink(missing_ok=True)
 
+
+def cleanup_all_export_drafts(now=None):
+    """Sweep every owner's expired export drafts (scheduled, owner-agnostic).
+
+    Per-request cleanup only touches the acting user's folder; this removes
+    abandoned drafts across all owners so they don't accumulate on disk.
+    """
+    from modules.services.temp_cleanup import sweep_expired_files
+    return sweep_expired_files(
+        EXPORT_DRAFT_ROOT, EXPORT_DRAFT_TTL_SECONDS, glob='*/*.json', now=now
+    )
+
 def _dashboard_storage_path(file_id, stored_name):
     return os.path.join('file', str(stored_name))
 
@@ -138,6 +150,16 @@ def _get_cancer_name_translations():
                     "en": entry.get("name_en") or entry.get("name_zh") or key,
                 }
     return translations
+
+
+def _decorate_comparison_reports(result, translations=None):
+    translations = translations or _get_cancer_name_translations()
+    for report in result.get("reports", []) if isinstance(result, dict) else []:
+        key = str(report.get("key") or "").strip()
+        names = translations.get(key, {})
+        report["title"] = names.get("zh") or key or "癌症"
+        report["title_en"] = names.get("en") or names.get("zh") or key or "Cancer"
+    return result
 
 @dashboard_bp.route("/dashboard")
 @login_required
@@ -830,10 +852,13 @@ def compare_dashboard_files_route():
     compare_mode = str(data.get("compare_mode", "single")).strip()
     behavior = data.get("behavior", "")
     cancers = data.get("cancers", [])
+    report_cancers = data.get("report_cancers", [])
     compare_items = data.get("compare_items", [])
     stage_options = data.get("stage_options", [])
     if not isinstance(compare_items, list):
         return jsonify({"ok": False, "error": "分析項目格式錯誤"}), 400
+    if not isinstance(report_cancers, list):
+        return jsonify({"ok": False, "error": "癌別結果格式錯誤"}), 400
     if not isinstance(stage_options, list):
         return jsonify({"ok": False, "error": "期別選項格式錯誤"}), 400
     stage_options = [
@@ -871,6 +896,11 @@ def compare_dashboard_files_route():
 
     try:
         from modules.blueprint.dashboard.chart_analytics import compare_dashboard_files, get_dashboard_file_years
+        translations = _get_cancer_name_translations()
+        report_cancers = list(dict.fromkeys(
+            key for key in (str(value or "").strip() for value in report_cancers)
+            if key in translations
+        ))
         main_years = get_dashboard_file_years(main_file["storage_path"])
         target_years = get_dashboard_file_years(target_file["storage_path"])
         if (int(main_year) not in main_years or int(main_year_end) not in main_years
@@ -879,8 +909,10 @@ def compare_dashboard_files_route():
 
         result = compare_dashboard_files(
             main_file["storage_path"], target_file["storage_path"], behavior, cancers, compare_items,
-            main_year, target_year, main_year_end, target_year_end, compare_mode, stage_options
+            main_year, target_year, main_year_end, target_year_end, compare_mode, stage_options,
+            report_cancers,
         )
+        _decorate_comparison_reports(result, translations)
         return jsonify({"ok": True, "data": result}), 200
     except Exception as e:
         logging.error(f"Error comparing dashboard files: {e}")
@@ -959,3 +991,56 @@ def export_report_api():
         import logging
         logging.error(f'Export error: {e}')
         return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+_EXPORT_JOB_ID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+
+@dashboard_bp.route('/api/dashboard/export-jobs', methods=['POST'])
+@login_required
+def export_job_create():
+    data = request.json or {}
+    charts = data.get('charts', [])
+    if not charts:
+        return jsonify({'ok': False, 'error': '沒有圖表資料可匯出'}), 400
+    from modules.blueprint.dashboard.export_tasks import create_export_task
+    payload = {
+        'format_pdf': data.get('format_pdf', True),
+        'format_word': data.get('format_word', False),
+        'export_language': data.get('export_language', 'zh-TW'),
+        'charts': charts,
+    }
+    try:
+        result = create_export_task(session.get('id'), payload)
+    except Exception as exc:
+        logging.exception('Unable to queue export')
+        return jsonify({'ok': False, 'error': str(exc)}), 500
+    return jsonify({'ok': True, **result}), 202
+
+
+@dashboard_bp.route('/api/dashboard/export-jobs/<task_id>/status', methods=['GET'])
+@login_required
+def export_job_status(task_id):
+    if not _EXPORT_JOB_ID.fullmatch(str(task_id)):
+        return jsonify({'ok': False, 'error': '找不到匯出工作'}), 404
+    from modules.blueprint.dashboard.export_tasks import get_export_task
+    task = get_export_task(task_id, session.get('id'))
+    if not task:
+        return jsonify({'ok': False, 'error': '找不到匯出工作'}), 404
+    return jsonify({'ok': True, **task})
+
+
+@dashboard_bp.route('/api/dashboard/export-jobs/<task_id>/download', methods=['GET'])
+@login_required
+def export_job_download(task_id):
+    if not _EXPORT_JOB_ID.fullmatch(str(task_id)):
+        return jsonify({'ok': False, 'error': '匯出檔案尚未完成或不存在'}), 404
+    from modules.blueprint.dashboard.export_tasks import read_export_output
+    output = read_export_output(task_id, session.get('id'))
+    if not output:
+        return jsonify({'ok': False, 'error': '匯出檔案尚未完成或不存在'}), 404
+    path, mimetype, download_name = output
+    # Preview serves the PDF inline so it renders in the browser tab; everything
+    # else (and any non-PDF) downloads as an attachment.
+    inline = request.args.get('disposition') == 'inline' and mimetype == 'application/pdf'
+    return send_file(str(path), mimetype=mimetype, as_attachment=not inline, download_name=download_name)
