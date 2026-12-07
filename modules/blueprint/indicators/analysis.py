@@ -18,6 +18,18 @@ from modules.blueprint.indicators.exclusion_rules import _clean_code, _find_colu
 
 logger = logging.getLogger(__name__)
 
+def _prostate_indicators_1_2_cases(cancer_cases):
+    """Class 0/1 are eligible for both numerator and denominator of indicators 1/2."""
+    class_col = _find_column(cancer_cases.columns, "2.3", ("個案分類", "case_class"))
+    if class_col is None:
+        logger.warning("攝護腺癌指標 1、2 找不到個案分類欄位，無法判定 Class 0、1。")
+        return cancer_cases.iloc[0:0].copy()
+    eligible = cancer_cases.loc[cancer_cases[class_col].map(_clean_code).isin({"0", "1"})]
+    included, _, _ = apply_global_indicators_exclusions(
+        eligible, is_hospital_self_reported=True, exclude_case_class=False,
+    )
+    return included
+
 def _year_mask(frame, year_start, year_end):
     diagnosis_col = _find_column(frame.columns, "2.5", ("最初診斷日期", "didiag", "診斷日期"))
     if not diagnosis_col:
@@ -105,11 +117,7 @@ def build_indicators_export_frame(frame, cancers, year_start, year_end, cancer_l
         )
         prostate_indicator_1_2_cases = included_cases
         if cancer_key == "Prostate":
-            prostate_indicator_1_2_cases, _, _ = apply_global_indicators_exclusions(
-                cancer_cases,
-                is_hospital_self_reported=True,
-                exclude_case_class=False,
-            )
+            prostate_indicator_1_2_cases = _prostate_indicators_1_2_cases(cancer_cases)
 
         for indicator_id in indicator_ids:
             numerator_column = available_column_name(f"{cancer_label}{indicator_id}-分子")
@@ -125,19 +133,16 @@ def build_indicators_export_frame(frame, cancers, year_start, year_end, cancer_l
                 if cancer_key == "Prostate" and indicator_id in {1, 2}
                 else included_cases
             )
-            numerator_masks = definition["calculator"](included_cases)
-            denominator_masks = (
-                numerator_masks
-                if denominator_cases is included_cases
-                else definition["calculator"](denominator_cases)
-            )
+            numerator_cases = denominator_cases
+            numerator_masks = definition["calculator"](numerator_cases)
+            denominator_masks = numerator_masks
             numerator_mask = pd.Series(
-                numerator_masks["numerator_mask"], index=included_cases.index
+                numerator_masks["numerator_mask"], index=numerator_cases.index
             ).fillna(False).astype(bool)
             denominator_mask = pd.Series(
                 denominator_masks["denominator_mask"], index=denominator_cases.index
             ).fillna(False).astype(bool)
-            export_frame.loc[included_cases.index[numerator_mask], numerator_column] = "V"
+            export_frame.loc[numerator_cases.index[numerator_mask], numerator_column] = "V"
             export_frame.loc[denominator_cases.index[denominator_mask], denominator_column] = "V"
 
     return export_frame
@@ -146,7 +151,7 @@ def build_indicators_export_frame(frame, cancers, year_start, year_end, cancer_l
 # ---------------------------------------------------------------------------
 # 指標分析主流程
 # ---------------------------------------------------------------------------
-def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=None, rules_by_cancer=None):
+def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=None, rules_by_cancer=None, *, system_corpus_periods=False):
     year_mask, error = _year_mask(frame, year_start, year_end)
     if error:
         return {"ok": False, "error": error}
@@ -196,12 +201,7 @@ def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=Non
 
         prostate_indicator_1_2_cases = included_cases
         if cancer_key == "Prostate":
-            # Only prostate indicators 1 and 2 ignore the case-class exclusion.
-            prostate_indicator_1_2_cases, _, _ = apply_global_indicators_exclusions(
-                cancer_cases,
-                is_hospital_self_reported=True,
-                exclude_case_class=False,
-            )
+            prostate_indicator_1_2_cases = _prostate_indicators_1_2_cases(cancer_cases)
         indicators = []
         for definition in definitions:
             denominator_cases = (
@@ -209,14 +209,11 @@ def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=Non
                 if cancer_key == "Prostate" and definition["id"] in {1, 2}
                 else included_cases
             )
-            numerator_masks = definition["calculator"](included_cases)
-            denominator_masks = (
-                numerator_masks
-                if denominator_cases is included_cases
-                else definition["calculator"](denominator_cases)
-            )
+            numerator_cases = denominator_cases
+            numerator_masks = definition["calculator"](numerator_cases)
+            denominator_masks = numerator_masks
             denominator = _unique_case_count(denominator_cases, denominator_masks["denominator_mask"])
-            numerator = _unique_case_count(included_cases, numerator_masks["numerator_mask"])
+            numerator = _unique_case_count(numerator_cases, numerator_masks["numerator_mask"])
             calculation_error = ""
             if numerator > denominator:
                 calculation_error = "分子件數大於分母件數，已停止顯示監測結果。"
@@ -245,6 +242,33 @@ def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=Non
                 "target_operator": definition.get("target_operator"),
                 "calculation_error": calculation_error,
             })
+            if system_corpus_periods and cancer_key == "Corpus_Uteri" and definition["id"] == 3:
+                periods = [
+                    (1, 2023, "第一型（type I）子宮內膜癌 FIGO 期別第 IB 期且 grade 3 或第 II 期（扣除接受radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 112 年 12 月 31 日前新診斷)", "分母中，手術後接受輔助治療（放射線治療或化學治療）的人數。(#排除接受 radical hysterectomy 手術病人。)"),
+                    (2024, 9999, "第一型（type I）子宮內膜癌，2023 FIGO 期別第 II 期（扣除接受 radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 113 年 1 月 1 日起新診斷)", "第一型（type I）子宮內膜癌 2023 FIGO 期別第 II 期接受手術的人數。 (無排除條件)"),
+                ]
+                breakdown = []
+                for first, last, label, denominator_text in periods:
+                    if int(year_end) < first or int(year_start) > last:
+                        continue
+                    period_mask, period_error = _year_mask(numerator_cases, max(int(year_start), first), min(int(year_end), last))
+                    if period_error:
+                        raise ValueError(period_error)
+                    cases = numerator_cases.loc[period_mask]
+                    if cases.empty:
+                        continue
+                    masks = definition["calculator"](cases)
+                    n = _unique_case_count(cases, masks["numerator_mask"])
+                    d = _unique_case_count(cases, masks["denominator_mask"])
+                    breakdown.append({
+                        "name": label,
+                        "numerator_definition": "分母中，手術後接受輔助治療（放射線治療或化學治療）的人數。",
+                        "denominator_definition": denominator_text,
+                        "numerator": n, "denominator": d,
+                        "percentage": round(n / d * 100, 1) if d and n <= d else None,
+                        "calculation_error": "分子件數大於分母件數" if n > d else "",
+                    })
+                indicators[-1]["year_breakdown"] = breakdown
         reports.append({
             "cancer_key": cancer_key,
             "input_count": int(len(cancer_cases)),

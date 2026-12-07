@@ -73,11 +73,11 @@
   .indicators-narrative-group { flex: 0 0 243px; max-width: 243px; width: 243px; }
   .indicators-narrative-group .form-select { width: 100%; }
   .indicators-year-separator { align-items: center; display: flex; height: 43px; justify-content: center; }
-  .indicators-cancer-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .indicators-cancer-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
   .indicators-cancer-option { align-items: center; border: 1px solid var(--gray-200); border-radius: 8px; display: flex; gap: 9px; margin: 0; padding: 10px 12px; }
   .indicators-cancer-option:has(input:checked) { background: #f0fdf4; border-color: #86efac; }
   .indicators-cancer-option small { color: var(--gray-500); }
-  .indicators-cancer-actions { align-items: flex-end; align-self: stretch; display: flex; gap: 8px; justify-content: flex-end; }
+  .indicators-cancer-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .indicators-cancer-actions .btn { align-items: center; display: inline-flex; font-size: 14px; justify-content: center; min-width: 72px; padding: 7px 15px; text-align: center; }
   .indicators-result-empty { border: 1px dashed var(--gray-300); border-radius: 8px; color: var(--gray-600); padding: 28px 18px; text-align: center; }
   .indicators-result { background: transparent; border: 0; padding: 0; }
@@ -268,13 +268,13 @@
   <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span>選擇癌症部位</div>
   <div class="indicators-step-body">
     <div id="indicatorsCancerGrid" class="indicators-cancer-grid">
-      {% for value, zh, en in [('Oral_Cavity','口腔癌','Oral Cavity'),('Esophagus','食道癌','Esophagus'),('Stomach','胃癌','Stomach'),('Pancreas','胰臟癌','Pancreas'),('Colon_Rectum','結腸、直腸癌','Colon / Rectum'),('Liver','肝癌','Liver'),('Breast','乳癌','Breast'),('Lung','肺癌','Lung'),('Cervix_Uteri','子宮頸癌','Cervix Uteri'),('Corpus_Uteri','子宮體癌','Corpus Uteri'),('Ovary','卵巢癌','Ovary'),('Prostate','攝護腺癌','Prostate'),('Bladder','膀胱癌','Bladder')] %}
+      {% for value, zh, en in [('Oral_Cavity','口腔癌','Oral Cavity'),('Esophagus','食道癌','Esophagus'),('Stomach','胃癌','Stomach'),('Pancreas','胰臟癌','Pancreas'),('Colon_Rectum','結腸、直腸癌','Colon/Rectum'),('Liver','肝癌','Liver'),('Breast','乳癌','Breast'),('Lung','肺癌','Lung'),('Cervix_Uteri','子宮頸癌','Cervix Uteri'),('Corpus_Uteri','子宮體癌','Corpus Uteri'),('Ovary','卵巢癌','Ovary'),('Prostate','攝護腺癌','Prostate'),('Bladder','膀胱癌','Bladder')] %}
       <label class="indicators-cancer-option"><input class="form-check-input indicators-cancer" type="checkbox" value="{{ value }}" disabled><span>{{ zh }}<br><small>{{ en }}</small></span></label>
       {% endfor %}
-      <div class="indicators-cancer-actions" aria-label="癌別批次選擇">
-        <button id="selectAllIndicatorCancers" class="btn btn-outline-primary btn-sm" type="button" aria-controls="indicatorsCancerGrid" disabled>全選</button>
-        <button id="clearAllIndicatorCancers" class="btn btn-outline-secondary btn-sm" type="button" aria-controls="indicatorsCancerGrid" disabled>全不選</button>
-      </div>
+    </div>
+    <div class="indicators-cancer-actions" aria-label="癌別批次選擇">
+      <button id="selectAllIndicatorCancers" class="btn btn-outline-primary btn-sm" type="button" aria-controls="indicatorsCancerGrid" disabled>全選</button>
+      <button id="clearAllIndicatorCancers" class="btn btn-outline-secondary btn-sm" type="button" aria-controls="indicatorsCancerGrid" disabled>全不選</button>
     </div>
   </div>
 </section>
@@ -289,7 +289,7 @@
   </div>
 </section>
 <section id="indicatorsPreviewStep" class="indicators-step is-disabled" aria-disabled="true">
-  <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span><span>監測指標內容</span><span class="hint mb-0">分子件數為符合指標分子定義的案件數；分母件數為符合指標分母定義的案件數；監測結果(%)為分子件數／分母件數</span><button id="analyzeIndicators" class="btn btn-success btn-sm ms-auto" type="button" disabled><i class="bi bi-play-fill me-1"></i>開始分析</button></div>
+  <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span><span>監測指標內容</span><span class="hint mb-0">分子件數為符合指標分子定義的案件數；分母件數為符合指標分母定義的案件數；監測結果(%)為分子件數/分母件數</span><button id="analyzeIndicators" class="btn btn-success btn-sm ms-auto" type="button" disabled><i class="bi bi-play-fill me-1"></i>開始分析</button></div>
   <div class="indicators-step-body">
     <div id="indicatorsPreview" class="indicators-result-empty" data-can-manage-thresholds="{{ 'true' if can_manage_thresholds else 'false' }}">請先上傳資料、選擇診斷年度與癌別</div>
   </div>
@@ -1778,16 +1778,19 @@
       const duplicateSummary = `同院重複個案 共 ${duplicateCount.toLocaleString()} 筆`;
       const warnings = (exclusion.warnings || []).map(warning => `<div class="small text-warning-emphasis mt-1">${escapeHtml(warning)}</div>`).join('');
       const calculationNotice = report.message ? `<div class="alert alert-info py-2 mb-3">${escapeHtml(report.message)}</div>` : '';
-      const rows = report.indicators.map((indicator) => `<tr>
+      const rows = report.indicators.flatMap((indicator) => {
+        const displayRows = Array.isArray(indicator.year_breakdown) ? indicator.year_breakdown : [indicator];
+        return displayRows.map((display) => `<tr>
         <td>${escapeHtml(cancerName)}</td>
         <td>${escapeHtml(indicator.id)}</td>
-        <td class="text-start">${escapeHtml(indicator.name)}</td>
-        <td class="text-start">${escapeHtml(indicator.numerator_definition)}</td>
-        <td class="text-start">${escapeHtml(indicator.denominator_definition)}</td>
-        <td>${indicator.calculation_available === false ? '-' : Number(indicator.numerator || 0).toLocaleString()}</td>
-        <td>${indicator.calculation_available === false ? '-' : Number(indicator.denominator || 0).toLocaleString()}</td>
-        <td>${indicator.calculation_available === false ? '尚未建立規則' : indicator.percentage == null ? '-' : `${escapeHtml(indicator.percentage)}%`}</td>
-      </tr>`).join('');
+        <td class="text-start">${escapeHtml(display.name)}</td>
+        <td class="text-start">${escapeHtml(display.numerator_definition)}</td>
+        <td class="text-start">${escapeHtml(display.denominator_definition)}</td>
+        <td>${indicator.calculation_available === false ? '-' : Number(display.numerator || 0).toLocaleString()}</td>
+        <td>${indicator.calculation_available === false ? '-' : Number(display.denominator || 0).toLocaleString()}</td>
+        <td>${indicator.calculation_available === false ? '尚未建立規則' : display.percentage == null ? '-' : `${escapeHtml(display.percentage)}%`}</td>
+      </tr>`);
+      }).join('');
       const narrative = indicatorNarrativeMarkup(report, cancerName);
       return `<div class="indicators-cancer-panel" data-indicators-cancer-panel="${escapeHtml(cancerKey)}"><div class="indicators-report-card mb-4">
         ${warnings}
@@ -1797,6 +1800,7 @@
         <div class="indicators-chart-heading">
           <div class="indicators-chart-title">${escapeHtml(startSelect.value)}–${escapeHtml(endSelect.value)}年${escapeHtml(cancerName)}監測指標分析圖</div>
           <div class="indicators-chart-source">資料來源：癌症登記資料庫</div>
+          ${report.indicators.some(indicator => indicator.year_breakdown?.length > 1) ? '<div class="small text-secondary">圖表中的指標 3 為兩個適用年度的合計；各年度數值請參考上表。</div>' : ''}
         </div>
         <div class="indicators-chart" data-indicators-chart="${reportIndex}" role="img" aria-label="${escapeHtml(cancerName)}監測指標分析圖"></div>
         <div class="indicators-chart-caption">
