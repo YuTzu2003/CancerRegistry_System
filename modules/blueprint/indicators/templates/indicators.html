@@ -1433,7 +1433,7 @@
             enabled: true,
             description: `指標 ${item.indicator.id}，監測結果 ${item.rateLabel}，分子 ${item.numerator == null ? '-' : item.numerator} 筆，分母 ${item.denominator == null ? '-' : item.denominator} 筆，閾值 ${item.hasTarget ? item.targetLabel : '尚未設定'}`
           },
-          grid: { left: 4, right: 24, top: 24, bottom: 30 },
+          grid: { left: 48, right: 48, top: 24, bottom: 30 },
           tooltip: {
             trigger: 'item',
             formatter: () => `<strong>指標 ${escapeHtml(item.indicator.id)}｜${escapeHtml(item.indicator.name)}</strong><br>監測結果 ${escapeHtml(item.rateLabel)}<br>分子 ${item.numerator == null ? '-' : item.numerator.toLocaleString()} 筆／分母 ${item.denominator == null ? '-' : item.denominator.toLocaleString()} 筆<br>閾值 ${escapeHtml(item.targetLabel)}`
@@ -1448,7 +1448,11 @@
             axisLabel: {
               color: '#6b7280',
               fontSize: 10,
-              formatter: (value) => value === 0 ? '0' : value === 100 ? '100%' : ''
+              formatter: (value) => value === 0 ? (isZeroRate ? '{activeZero|0%}' : '0%') : value === 100 ? (isFullRate ? '{activeFull|100%}' : '100%') : '',
+              rich: {
+                activeZero: { color: '#374151', fontSize: 10, fontWeight: 700, padding: [0, 24, 0, 0] },
+                activeFull: { color: '#374151', fontSize: 10, fontWeight: 700, padding: [0, 0, 0, 32] }
+              }
             },
             splitLine: { show: false }
           },
@@ -1460,11 +1464,11 @@
             backgroundStyle: { color: '#e5e7eb' },
             data: [{ value: item.safePercentage, itemStyle: { color: barColor } }],
             label: {
-              show: item.percentage != null,
-              position: isZeroRate ? 'left' : 'right',
-              align: isZeroRate ? 'left' : isFullRate ? 'right' : 'center',
+              show: item.percentage != null && !isZeroRate && !isFullRate,
+              position: 'right',
+              align: 'center',
               distance: 0,
-              offset: isZeroRate ? [4, -16] : isFullRate ? [-4, -16] : [0, 24],
+              offset: [0, 28],
               color: '#374151',
               fontSize: 11,
               fontWeight: 700,
@@ -1650,8 +1654,7 @@
       const statusClass = meetsTarget == null ? 'is-neutral' : meetsTarget ? 'is-success' : 'is-warning';
       const statusLabel = !calculationAvailable ? '尚未建立規則' : !hasTarget ? '待設定閾值' : percentage == null ? '無法計算' : meetsTarget ? '達標' : '未達標';
       const statusSymbol = meetsTarget == null ? '－' : meetsTarget ? '✓' : '▲';
-      const valuePositionClass = percentage === 0 ? ' is-zero' : percentage === 100 ? ' is-full' : '';
-      const valuePositionStyle = percentage !== 0 && percentage !== 100 ? `left:${safePercentage}%;` : '';
+      const showInteriorValue = percentage != null && percentage !== 0 && percentage !== 100;
       return `<article class="indicator-export-card ${statusClass}">
         <div class="indicator-export-head">
           <div class="indicator-export-title">[指標 ${escapeHtml(indicator.id)}] ${escapeHtml(indicator.name)}</div>
@@ -1663,9 +1666,9 @@
         </div>
         <div class="indicator-export-body">
           <div class="indicator-export-track"><span class="indicator-export-fill" style="width:${safePercentage}%;"></span></div>
-          ${hasTarget ? `<span class="indicator-export-threshold-label" style="left:${target}%;">閾值 ${escapeHtml(targetLabel)}</span><span class="indicator-export-threshold-line" style="left:${target}%;"></span>` : ''}
-          ${percentage == null ? '' : `<span class="indicator-export-value${valuePositionClass}" style="${valuePositionStyle}">${escapeHtml(rateLabel)}</span>`}
-          <span class="indicator-export-axis is-left">0</span><span class="indicator-export-axis is-right">100%</span>
+          ${hasTarget ? `<span class="indicator-export-threshold-label" style="left:clamp(48px, calc(${target}% + ${8 - target * 0.24}px), calc(100% - 48px));">閾值 ${escapeHtml(targetLabel)}</span><span class="indicator-export-threshold-line" style="left:calc(${target}% + ${8 - target * 0.24}px);"></span>` : ''}
+          ${showInteriorValue ? `<span class="indicator-export-value" style="left:${safePercentage}%;">${escapeHtml(rateLabel)}</span>` : ''}
+          <span class="indicator-export-axis is-left${percentage === 0 ? ' is-active' : ''}">0%</span><span class="indicator-export-axis is-right${percentage === 100 ? ' is-active' : ''}">100%</span>
         </div>
       </article>`;
     }).join('');
@@ -1970,7 +1973,11 @@
       const downloadUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = 'indicators_data.xlsx';
+      const disposition = response.headers.get('Content-Disposition') || '';
+      const encodedFilename = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      link.download = encodedFilename
+        ? decodeURIComponent(encodedFilename)
+        : (cancers.length > 1 ? '癌別指標.zip' : '癌別指標.xlsx');
       document.body.appendChild(link);
       link.click();
       link.remove();

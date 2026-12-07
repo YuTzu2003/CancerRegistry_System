@@ -20,9 +20,9 @@ from modules.blueprint.dashboard.input_format import (
 )
 from modules.blueprint.clean.pipeline import get_formats_logic
 from modules.blueprint.dashboard.llm_tasks import create_llm_task, find_reusable_llm_task, get_llm_task_payload
-from modules.blueprint.indicators.analysis import build_indicators_export_frame, run_indicators_analysis
+from modules.blueprint.indicators.analysis import run_indicators_analysis
 from modules.blueprint.indicators.catalog import CANCER_SPECS, get_cancer_label, get_indicator_rules
-from modules.blueprint.indicators.excel_export import create_indicators_excel
+from modules.blueprint.indicators.excel_export import create_indicators_download
 from modules.blueprint.indicators.export_report import generate_indicator_export_files
 from modules.blueprint.indicators.rule_versions import default_rules, editable_conditions, apply_changes, next_revision_name, build_user_indicator, validate_rule_tree
 from modules.blueprint.indicators.definition_versions import decode_definition, load_definition
@@ -771,20 +771,18 @@ def export_indicators_excel():
     try:
         dataframe = _read_uploaded_file(stored_path, extension, nrows=None)
         rules_by_cancer, _ = _selected_rule_versions(payload, cancers)
-        export_frame = build_indicators_export_frame(
+        file_obj, mimetype, download_name = create_indicators_download(
             dataframe,
             cancers,
             year_start,
             year_end,
-            cancer_label_getter=get_cancer_label,
             rules_by_cancer=rules_by_cancer,
         )
-        file_obj = create_indicators_excel(export_frame, len(dataframe.columns))
         return send_file(
             file_obj,
-            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            mimetype=mimetype,
             as_attachment=True,
-            download_name="indicators_data.xlsx",
+            download_name=download_name,
         )
     except ValueError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400

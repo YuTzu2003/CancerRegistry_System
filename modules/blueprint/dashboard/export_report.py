@@ -99,13 +99,13 @@ def _render_pdf_and_images(browser, html_content, charts_data, format_pdf, needs
                 .indicator-export-chart-title { font-size: 20px !important; }
                 .indicator-export-chart-source { font-size: 11px !important; margin-top: 4px !important; }
                 .indicator-export-chart { gap: 8px !important; margin-top: 8px !important; }
-                .indicator-export-head { min-height: 31px !important; padding: 5px 10px !important; }
+                .indicator-export-head { min-height: 50px !important; padding: 5px 10px !important; }
                 .indicator-export-title { font-size: 13px !important; }
                 .indicator-export-meta { font-size: 11px !important; gap: 12px !important; }
                 .indicator-export-body { height: 50px !important; }
                 .indicator-export-track { height: 11px !important; top: 18px !important; }
                 .indicator-export-threshold-line { height: 28px !important; top: 9px !important; width: 3px !important; }
-                .indicator-export-threshold-label { font-size: 10px !important; top: -1px !important; }
+                .indicator-export-threshold-label { font-size: 10px !important; top: -5px !important; }
                 .indicator-export-value { font-size: 11px !important; top: 32px !important; }
                 .indicator-export-value.is-zero,
                 .indicator-export-value.is-full { top: 0 !important; }
@@ -210,7 +210,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             .indicator-export-card.is-warning { border-top-color: #b4232c; }
             .indicator-export-head {
                 align-items: center; background: #f1f5f9; display: flex; gap: 12px;
-                justify-content: space-between; min-height: 23px; padding: 3px 8px;
+                justify-content: space-between; min-height: 38px; padding: 3px 8px;
             }
             .indicator-export-card.is-success .indicator-export-head { background: #e8f6f5; }
             .indicator-export-card.is-warning .indicator-export-head { background: #fdebec; }
@@ -222,7 +222,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             .indicator-export-status { font-weight: 700; }
             .indicator-export-card.is-success .indicator-export-status { color: #15803d; }
             .indicator-export-card.is-warning .indicator-export-status { color: #b4232c; }
-            .indicator-export-body { height: 36px; position: relative; }
+            .indicator-export-body { height: 42px; position: relative; }
             .indicator-export-track {
                 background: #e5e7eb; height: 8px; left: 8px; overflow: hidden;
                 position: absolute; right: 16px; top: 13px;
@@ -236,17 +236,20 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             }
             .indicator-export-threshold-label {
                 color: #8a6200; font-size: 7px; font-weight: 700; position: absolute;
-                top: -1px; transform: translateX(-50%); white-space: nowrap;
+                top: -2px; transform: translateX(-50%); white-space: nowrap;
             }
             .indicator-export-value {
-                color: #374151; font-size: 8px; font-weight: 700; position: absolute;
+                color: #111827; font-size: 8px; font-weight: 700; position: absolute;
                 top: 23px; transform: translateX(-50%); white-space: nowrap;
             }
-            .indicator-export-value.is-zero { left: 8px; top: 0; transform: none; }
-            .indicator-export-value.is-full { right: 16px; top: 0; transform: none; }
-            .indicator-export-axis { bottom: -1px; color: #6b7280; font-size: 7px; position: absolute; }
+            .indicator-export-value.is-zero { left: 13px; top: 0; transform: none; }
+            .indicator-export-value.is-full { right: 21px; top: 0; transform: none; }
+            .indicator-export-axis { bottom: 4px; color: #6b7280; font-size: 7px; position: absolute; }
             .indicator-export-axis.is-left { left: 8px; }
             .indicator-export-axis.is-right { right: 16px; }
+            .indicator-export-axis.is-active { color: #111827; font-weight: 700; }
+            .indicator-export-axis.is-left.is-active { left: 13px; }
+            .indicator-export-axis.is-right.is-active { right: 21px; }
             .chart-img-wrapper.tall-chart { break-before: page; }
             .tall-chart .chart-img-page {
                 height: 18cm;
@@ -318,6 +321,11 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
         # Image
         if chart.get('includeChart', True):
             chart_html = chart.get('chartHtml', '')
+            if chart.get('exportKind') == 'indicators' and chart_html:
+                chart_html = chart_html.replace(
+                    '<span class="indicator-export-axis is-left">0</span>',
+                    '<span class="indicator-export-axis is-left">0%</span>',
+                )
             b64_image = chart.get('chartImage', '')
             if b64_image and b64_image.startswith('data:image'):
                 header, encoded = b64_image.split(",", 1)
