@@ -145,6 +145,38 @@ def _record_for(row, columns, rule_columns=None):
     return record
 
 
+def _normalize_margin_distance(value):
+    """Convert margin distance from entered mm to registry 0.1 mm units.
+
+    Registry special codes (including A01-A09) are already encoded values and
+    must not be multiplied. A01-A09 represent distances below 0.1 mm, so map
+    them to 1-9 for the existing numeric < 40 indicator threshold.
+    """
+    from decimal import Decimal, InvalidOperation, ROUND_FLOOR
+
+    if value is None:
+        return None
+    text = str(value).strip().upper()
+    if not text:
+        return None
+    if len(text) == 3 and text.startswith("A") and text[1:].isdigit():
+        code_value = int(text[1:])
+        return code_value if 1 <= code_value <= 9 else None
+    try:
+        numeric_value = Decimal(text)
+    except (InvalidOperation, ValueError):
+        return None
+    if not numeric_value.is_finite() or numeric_value < 0:
+        return None
+
+    # 980 and above are registry codes (for example 987, 988, 990, 991, 999),
+    # not measurements in millimetres.
+    if numeric_value == numeric_value.to_integral_value() and numeric_value >= 980:
+        return int(numeric_value)
+
+    return int((numeric_value * 10).to_integral_value(rounding=ROUND_FLOOR))
+
+
 def _calculator_for(rule):
     def calculator(frame):
         columns = _column_map(frame)
@@ -153,6 +185,7 @@ def _calculator_for(rule):
         numerator_values = []
         for _, row in frame.iterrows():
             record = _record_for(row, columns, rule_columns)
+            record["4.1.5.1"] = _normalize_margin_distance(record.get("4.1.5.1"))
             denominator = bool(evaluate_rule(record, rule["denominator"]))
             numerator = denominator and bool(evaluate_rule(record, rule["numerator"]))
             denominator_values.append(denominator)

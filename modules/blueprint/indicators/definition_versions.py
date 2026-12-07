@@ -77,7 +77,7 @@ def load_definition(version_id, connection_factory, *, allow_unpublished=False):
     if version_id in (None, '', 'default'):
         rules = _merge_system_metadata(default_definition(), connection_factory)
         return rules, {
-            'id': 'default', 'name': '115 年度指標定義（系統基準）', 'description': '系統內建的 115 年度指標規則。',
+            'id': 'default', 'name': '115 年度指標定義(系統基準)', 'description': '系統內建的 115 年度指標規則。',
             'definition_year': None, 'status': 'PUBLISHED', 'cancers': list(rules), 'immutable': True,
         }
     try:

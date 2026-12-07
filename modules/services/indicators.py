@@ -128,8 +128,41 @@ def _selected_rule_versions(payload, cancers):
     missing = [get_cancer_label(key) for key in dict.fromkeys(cancers) if key not in definition]
     if missing:
         raise ValueError('所選指標定義版本未收錄：' + '、'.join(missing) + '。請至資料維護補齊，或選擇其他完整版本。')
+    _apply_user_threshold_overrides(definition, version, cancers)
     return ({key: definition[key] for key in dict.fromkeys(cancers)},
             {key: version for key in dict.fromkeys(cancers)})
+
+
+def _apply_user_threshold_overrides(definition, version, cancers):
+    """Apply the current user's saved thresholds without changing shared rules."""
+    user_id = str(session.get('id') or session.get('userid') or '').strip()
+    version_id = str((version or {}).get('id') or 'default').strip()
+    cancer_keys = list(dict.fromkeys(cancers))
+    if not user_id or not cancer_keys:
+        return
+
+    placeholders = ', '.join('?' for _ in cancer_keys)
+    conn = get_conn()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            'SELECT cancer_group_key, indicator_no, target_value, target_operator '
+            'FROM dbo.IndicatorUserThreshold '
+            f'WHERE user_id = ? AND definition_version_id = ? AND cancer_group_key IN ({placeholders})',
+            (user_id, version_id, *cancer_keys),
+        )
+        for row in cursor.fetchall():
+            cancer_key = str(row[0])
+            indicator_no = int(row[1])
+            rule = definition.get(cancer_key, {}).get(indicator_no)
+            if rule is None:
+                continue
+            # A NULL value is a saved per-user clear, and must override a
+            # threshold inherited from the shared definition.
+            rule['target_value'] = float(row[2]) if row[2] is not None else None
+            rule['target_operator'] = str(row[3]).strip() if row[3] else None
+    finally:
+        conn.close()
 
 
 def _require_complete_definition(definition):
@@ -154,7 +187,7 @@ def _snapshot_definition_texts(definition):
 @login_required
 def list_definition_versions():
     include_all = request.args.get('include_all') == '1' and has_data_update_access()
-    versions = [{'id': 'default', 'name': '115 年度指標定義（系統基準）', 'description': '系統內建的 115 年度指標規則。',
+    versions = [{'id': 'default', 'name': '115 年度指標定義(系統基準)', 'description': '系統內建的 115 年度指標規則。',
                  'status': 'PUBLISHED', 'cancers': list(CANCER_SPECS)}]
     conn = get_conn()
     try:
@@ -969,29 +1002,34 @@ def batch_delete_indicators_sources():
 def save_indicator_threshold():
     payload = request.get_json(silent=True) or {}
     cancer_key = str(payload.get("cancer_key") or "").strip()
-    version_id = payload.get("definition_version_id")
+    version_id_text = str(payload.get("definition_version_id") or "").strip()
+    user_id = str(session.get("id") or session.get("userid") or "").strip()
+
     try:
         indicator_no = int(payload.get("indicator_no"))
     except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "指標編號格式不正確。"}), 400
-
+        return jsonify({"ok": False, "error": "指標編號不正確。"}), 400
     if cancer_key not in CANCER_SPECS or indicator_no < 1:
         return jsonify({"ok": False, "error": "找不到指定的癌別或監測指標。"}), 404
-
-    if not version_id or str(version_id).strip() in ('', 'default'):
+    if not user_id:
+        return jsonify({"ok": False, "error": "請先登入後再儲存個人閾值。"}), 401
+    if not version_id_text:
         return jsonify({"ok": False, "error": "請先選擇一套指標定義版本，才能設定閾值。"}), 400
-    try:
-        version_id_int = int(version_id)
-        if not 0 < version_id_int <= 2147483647:
-            raise ValueError
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "指標定義版本不正確。"}), 400
 
-    rule = get_indicator_rules(cancer_key).get(indicator_no)
-    direction = (rule or {}).get("type") or str(payload.get("direction") or "positive")
+    try:
+        definition, version = load_definition(version_id_text, get_conn)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 404
+    cancer_rules = definition.get(cancer_key)
+    rule = cancer_rules.get(indicator_no) if isinstance(cancer_rules, dict) else None
+    if not isinstance(rule, dict):
+        return jsonify({"ok": False, "error": "此指標定義版本沒有指定的癌別或指標。"}), 404
+
+    direction = rule.get("type") or str(payload.get("direction") or "positive")
     if direction not in {"positive", "negative", "observation"}:
         return jsonify({"ok": False, "error": "指標屬性不正確。"}), 400
     default_operator = "<=" if direction == "negative" else ">="
+
     target_raw = payload.get("target_value")
     if target_raw is None or str(target_raw).strip() == "":
         target_value = None
@@ -1002,47 +1040,47 @@ def save_indicator_threshold():
         except (TypeError, ValueError):
             return jsonify({"ok": False, "error": "閾值必須是數字。"}), 400
         if not math.isfinite(target_value) or not 0 <= target_value <= 100:
-            return jsonify({"ok": False, "error": "閾值必須介於 0 至 100。"}), 400
+            return jsonify({"ok": False, "error": "閾值必須介於 0 到 100。"}), 400
         target_operator = str(payload.get("target_operator") or default_operator).strip()
         if target_operator not in {">=", ">", "<=", "<", "="}:
             return jsonify({"ok": False, "error": "閾值比較方式不正確。"}), 400
 
+    version_key = str(version.get("id") or "default")
     conn = get_conn()
     try:
         cursor = conn.cursor()
         cursor.execute(
-            'SELECT rules_json, status FROM dbo.IndicatorDefinitionVersion '
-            'WITH (UPDLOCK, HOLDLOCK) WHERE version_id = ?', (version_id_int,)
+            "SELECT 1 FROM dbo.IndicatorUserThreshold WITH (UPDLOCK, HOLDLOCK) "
+            "WHERE user_id = ? AND definition_version_id = ? "
+            "AND cancer_group_key = ? AND indicator_no = ?",
+            (user_id, version_key, cancer_key, indicator_no),
         )
-        row = cursor.fetchone()
-        if not row:
-            conn.rollback()
-            return jsonify({"ok": False, "error": "找不到所選的指標定義版本。"}), 404
-        rules_data = json.loads(row[0])
-        cancer_rules = rules_data.get(cancer_key)
-        if not isinstance(cancer_rules, dict):
-            conn.rollback()
-            return jsonify({"ok": False, "error": "所選版本未包含此癌別定義。"}), 404
-        indicator_key = str(indicator_no)
-        if indicator_key not in cancer_rules:
-            conn.rollback()
-            return jsonify({"ok": False, "error": "所選版本未包含此監測指標。"}), 404
-        cancer_rules[indicator_key]['target_value'] = target_value
-        cancer_rules[indicator_key]['target_operator'] = target_operator
-        updated_json = json.dumps(rules_data, ensure_ascii=False)
-        user_id = str(session.get('id') or session.get('userid') or '')
-        cursor.execute(
-            'UPDATE dbo.IndicatorDefinitionVersion SET rules_json = ?, updated_by = ?, updated_at = SYSUTCDATETIME() '
-            'WHERE version_id = ?', (updated_json, user_id, version_id_int)
-        )
+        if cursor.fetchone():
+            cursor.execute(
+                "UPDATE dbo.IndicatorUserThreshold "
+                "SET target_value = ?, target_operator = ?, updated_at = SYSUTCDATETIME() "
+                "WHERE user_id = ? AND definition_version_id = ? "
+                "AND cancer_group_key = ? AND indicator_no = ?",
+                (target_value, target_operator, user_id, version_key, cancer_key, indicator_no),
+            )
+        else:
+            cursor.execute(
+                "INSERT INTO dbo.IndicatorUserThreshold "
+                "(user_id, definition_version_id, cancer_group_key, indicator_no, target_value, target_operator) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, version_key, cancer_key, indicator_no, target_value, target_operator),
+            )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
     write_audit_log(
         "indicators_threshold_update",
         {
-            "definition_version_id": version_id_int,
+            "definition_version_id": version_key,
             "cancer_key": cancer_key,
             "indicator_no": indicator_no,
             "target_value": target_value,
@@ -1176,7 +1214,10 @@ def preview_indicators():
     try:
         dataframe = _read_uploaded_file(stored_path, extension, nrows=None)
         rules_by_cancer, versions = _selected_rule_versions(payload, cancers)
-        result = run_indicators_analysis(dataframe, cancers, year_start, year_end, rules_by_cancer=rules_by_cancer)
+        result = run_indicators_analysis(
+            dataframe, cancers, year_start, year_end, rules_by_cancer=rules_by_cancer,
+            system_corpus_periods=versions.get('Corpus_Uteri', {}).get('id') == 'default',
+        )
         for report in result.get('reports', []):
             report['rule_version'] = versions.get(report['cancer_key'])
     except ValueError as exc:

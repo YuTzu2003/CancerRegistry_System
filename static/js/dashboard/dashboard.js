@@ -121,13 +121,6 @@ document.addEventListener('DOMContentLoaded', function() {
 window.DashboardRenderer.currentHistologyWarnings = [];
 
 
-
-
-
-
-
-
-
 // LLM 敘述：請求、重試、快取與語言切換。
 window.DashboardRenderer.fetchLlmInsight = function(fieldKey, chartData, fields, responseContainerId, buttonId, options = {}) {
         const container = document.getElementById(responseContainerId);
@@ -686,10 +679,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 minHeight: chartDom.style.minHeight
             } : null;
 
-            // ECharts may be initialized while its pane is hidden.  In that case
-            // clientWidth can be 0 (or a very small temporary width), and the
-            // resulting PNG keeps that narrow canvas even after the pane opens.
-            // Give export captures a stable canvas width before resizing.
             const getCaptureSize = () => {
                 const measuredWidth = Math.max(
                     chartDom?.getBoundingClientRect?.().width || 0,
@@ -1660,6 +1649,29 @@ window.DashboardRenderer.renderDiagnosisClassificationChart = function(chartData
         };
         this.classificationChartInst.setOption(option, true);
     };
+
+const renderClassificationChartOriginal = window.DashboardRenderer.renderDiagnosisClassificationChart;
+window.DashboardRenderer.renderDiagnosisClassificationChart = function(chartData, yearTitle, cancerTitle) {
+    renderClassificationChartOriginal.call(this, chartData, yearTitle, cancerTitle);
+    const count = Number(chartData?.['5_5_0'] || 0);
+    if (!count || !this.classificationChartInst) return;
+    const option = this.classificationChartInst.getOption();
+    const label = window.DashboardI18n?.getLanguage() === 'en'
+        ? 'Class5  Cancer Diagnosed at Autopsy Only(5.5.0)'
+        : 'Class5 屍體解剖時才診斷為癌症(5.5.0)';
+    option.legend[0].data.push(label);
+    option.xAxis[0].data.push('Class5');
+    option.series.push({
+        name: label,
+        type: 'bar',
+        stack: 'total',
+        barWidth: '60%',
+        data: ['-', '-', '-', '-', Number((count / (chartData.total_count || 1) * 100).toFixed(1))],
+        itemStyle: { borderRadius: [6, 6, 0, 0], color: '#808080' },
+        label: { show: true, position: 'top', color: '#333', fontSize: 14, fontWeight: 'bold', formatter: '{c}%' }
+    });
+    this.classificationChartInst.setOption(option, true);
+};
 
 /* ── 性別與年齡分佈表 ── */
 
@@ -2972,6 +2984,77 @@ window.DashboardRenderer.renderDiagnosisClassificationTable = function(tableData
 /* ── LLM敘述分析 ── */
 
 
+const renderClassificationTableOriginal = window.DashboardRenderer.renderDiagnosisClassificationTable;
+window.DashboardRenderer.renderDiagnosisClassificationTable = function(data, year, cancer) {
+    renderClassificationTableOriginal.call(this, data, year, cancer);
+    const body = document.getElementById('annualDiagnosisClassificationTableBody');
+    if (!body || !data) return;
+    const en = window.DashboardI18n?.getLanguage() === 'en';
+    const labels = {
+        '0_1_0': ['治療前死亡或病危', 'Died or critically ill before treatment'],
+        '0_1_2': ['他院首次療程/本院僅提供諮詢', 'First course treatment elsewhere / Consultation only'],
+        '0_1_5': ['另類治療', 'Alternative Therapy'],
+        '0_1_6': ['拒絕治療', 'Treatment Refused'],
+        '0_1_9': ['個案失聯', 'Lost to Follow-up'],
+        '1_1_1': ['首次療程僅於本院完成', 'First Course Completed at Our Hospital'],
+        '1_1_3': ['首次療程由本院與他院共同完成', 'Shared First Course Treatment with another hospital'],
+        '1_1_4': ['首次療程為觀察、支持性或緩和治療', 'Observation / Supportive / Palliative Care'],
+        '2_2_1': ['首次療程僅於本院完成', 'First Course Completed at Our Hospital'],
+        '2_2_3': ['首次療程由本院與他院共同完成', 'Shared First Course Treatment with another hospital'],
+        '2_2_4': ['首次療程為觀察、支持性或緩和治療', 'Observation / Supportive / Palliative Care'],
+        '3_2_0': ['轉診至本院後死亡或病危出院', 'Died or Critically ill Before Treatment'],
+        '3_2_2': ['本院後續追蹤治療/部分放療或維持治療', 'Follow-up or Subsequent Treatment / Partial Radiotherapy or Maintenance Therapy'],
+        '3_2_5': ['他院另類治療，至本院追蹤治療', 'Alternative Therapy Elsewhere / Follow-up or Treatment'],
+        '3_2_6': ['他院拒絕治療，至本院追蹤治療', 'Treatment Refused Elsewhere / Follow-up or Treatment'],
+        '3_2_7': ['因癌症或治療併發症至本院就診', 'Cancer or Treatment-Related Complications'],
+        '3_2_9': ['首次療程或既往治療狀況不明', 'Unknown First Course or Prior Treatment Status'],
+        '3_3_0': ['他院首次療程，復發或惡化後轉診至本院死亡或病危出院', 'First Course Treatment Elsewhere /Died or Critically ill Before Treatment'],
+        '3_3_2': ['他院首次療程，復發或惡化後至本院追蹤或治療', 'First Course Treatment Elsewhere / Follow-up or Treatment'],
+        '3_3_4': ['他院未治療/密切觀察/僅緩和治療，復發或惡化後至本院追蹤或治療', 'No Treatment / Close Observation / Palliative Treatment Only Elsewhere; Follow-up or Treatment'],
+        '3_3_5': ['他院另類治療，復發或惡化後至本院追蹤或治療', 'Alternative Therapy Elsewhere / Follow-up or Treatment'],
+        '3_3_6': ['他院拒絕治療，復發或惡化後至本院追蹤或治療', 'Treatment Refused Elsewhere / Follow-up or Treatment'],
+        '3_3_7': ['復發或惡化後，因癌症或治療併發症至本院就診', 'Cancer or Treatment-Related Complications'],
+        '3_3_9': ['首次療程不詳，復發或惡化後至本院追蹤或治療', 'Unknown First Course Treatment / Follow-up or Treatment']
+    };
+    const titles = {
+        '0': ['Class0 本院診斷，未於本院接受首次治療', 'Class0  Diagnosed at Our Hospital, No First Course Treatment'],
+        '1': ['Class1 本院診斷，並於本院接受全部或部分首次治療。', 'Class1  Diagnosed & First Course Treatment at Our Hospital'],
+        '2': ['Class2 他院診斷，於本院接受全部或部分首次治療。', 'Class2  Diagnosed Elsewhere, First Course Treatment at Our Hospital'],
+        '3': ['Class3 他院診斷，未於本院接受首次治療，或因復發/持續癌症問題至本院就診。', 'Class3  Diagnosed Elsewhere, No First Course Treatment at Our Hospital']
+    };
+    const groups = [
+        { cls: '0', sections: [{ codes: ['0_1_0', '0_1_2', '0_1_5', '0_1_6', '0_1_9'] }] },
+        { cls: '1', sections: [{ codes: ['1_1_1', '1_1_3', '1_1_4'] }] },
+        { cls: '2', sections: [{ codes: ['2_2_1', '2_2_3', '2_2_4'] }] },
+        { cls: '3', sections: [
+            { title: en ? '(Class 3.2 – During First Course Treatment / No Recurrence / Unknown Recurrence Status)' : '(Class 3.2首次療程中/未復發/復發狀況不明)', codes: ['3_2_0', '3_2_2', '3_2_5', '3_2_6', '3_2_7', '3_2_9'] },
+            { title: en ? '(Class 3.3 – Presentation After Recurrence or Progression)' : '(Class 3.3復發或惡化後至本院就診)', codes: ['3_3_0', '3_3_2', '3_3_4', '3_3_5', '3_3_6', '3_3_7', '3_3_9'] }
+        ] }
+    ];
+    const pct = count => `${(count / (data.total_count || 1) * 100).toFixed(1)}%`;
+    const row = code => {
+        const count = Number(data[code] || 0);
+        if (!count && (code === '0_1_2' || ['0_1_5', '0_1_6', '0_1_9', '2_2_4'].includes(code) || code.startsWith('3_'))) return '';
+        const space = en && (code.startsWith('3_2_') && code !== '3_2_0' || code.startsWith('3_3_') && code !== '3_3_0') ? ' ' : '';
+        const label = `${labels[code][en ? 1 : 0]}${space}(${code.replaceAll('_', '.')})`;
+        return `<tr><td class="ps-4">${label}</td><td class="text-end">${count || ''}</td><td class="text-end">${count ? pct(count) : ''}</td></tr>`;
+    };
+    let html = '';
+    groups.forEach(group => {
+        const count = Number(data[`class${group.cls}_total`] || 0);
+        html += `<tr class="table-light" style="border-top: 2px solid #6c757d;"><td style="font-size: 1.1em; font-weight: 900;">${titles[group.cls][en ? 1 : 0]}</td><td class="text-center fw-bold" style="font-weight: bold;">${count || ''}</td><td class="text-center fw-bold" style="font-weight: bold;">${count ? pct(count) : ''}</td></tr>`;
+        group.sections.forEach(section => {
+            if (section.title && !section.codes.some(code => Number(data[code] || 0))) return;
+            const rows = section.codes.map(row).join('');
+            if (rows) html += (section.title ? `<tr><td>${section.title}</td><td></td><td></td></tr>` : '') + rows;
+        });
+    });
+    const class5 = Number(data['5_5_0'] || 0);
+    if (class5) html += `<tr class="table-light" style="border-top: 2px solid #6c757d;"><td style="font-size: 1.1em; font-weight: 900;">${en ? 'Class5  Cancer Diagnosed at Autopsy Only' : 'Class5 屍體解剖時才診斷為癌症'}(5.5.0)</td><td class="text-center fw-bold">${class5}</td><td class="text-center fw-bold">${pct(class5)}</td></tr>`;
+    html += `<tr class="table-secondary fw-bold" style="font-weight: bold; border-top: 2px solid #6c757d;"><td class="text-center">${this.t('total')}</td><td class="text-center">${data.total_count}</td><td class="text-center">100.0%</td></tr>`;
+    body.innerHTML = html;
+};
+
 window.DashboardRenderer.updateHistologyChart = function(histologyData, noDataReason = '') {
         if (!window.dashboardHistologyChartInstance || !histologyData) return;
         const yearTitle = this.getSelectedYearTitle();
@@ -3041,56 +3124,7 @@ window.DashboardRenderer.updateHistologyChart = function(histologyData, noDataRe
         }, { replaceMerge: ['graphic'] });
     };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    
 window.DashboardRenderer.histologyDisplayName = function(item) {
         const isEnglish = window.DashboardI18n?.getLanguage() === 'en';
         return isEnglish

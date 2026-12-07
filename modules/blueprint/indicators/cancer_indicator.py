@@ -288,28 +288,28 @@ ESOPHAGEAL_CANCER_RULES: dict[int, dict[str, Any]] = {
 # 已建置癌別基礎定義
 OWNED_CANCER_RULES: dict[str, dict[int, dict[str, Any]]] = {
     "Ovary": {
-        2: {"name": "卵巢癌手術病人殘存腫瘤狀態及大小有詳細記載的比率。", "type": "positive"},
-        3: {"name": "卵巢癌手術病人無殘存腫瘤大小的比率。", "type": "positive"},
+        2: {"name": "術後病理診斷為卵巢癌之病患，首次手術紀錄有詳細記載殘存腫瘤狀態及大小的比率。", "type": "positive"},
+        3: {"name": "術後病理診斷為卵巢癌之病患，首次手術紀錄無殘存腫瘤大小的比率。", "type": "positive"},
     },
     "Prostate": {
         1: {"name": "新診斷攝護腺癌病人治療前有肛診檢查的比率。", "type": "positive"},
-        2: {"name": "新診斷攝護腺腺癌病人確診前三個月內有 PSA 值的比率。", "type": "positive"},
-        3: {"name": "局限性低風險病人採主動監測、觀察等待或觀察治療的比率。", "type": "observation"},
-        4: {"name": "局部侵犯型病人接受根治性體外放療且合併荷爾蒙治療的比率。", "type": "observation"},
-        5: {"name": "局部侵犯型病人接受攝護腺根除術治療的比率。", "type": "observation"},
+        2: {"name": "新診斷之攝護腺腺癌(adenocarcinoma)病人病理組織確診前 3 個月內有 PSA 值的比率。", "type": "positive"},
+        3: {"name": "局限性低風險病人以 active surveillance, watchful waiting or observation 為初始治療方式的比率。", "type": "observation"},
+        4: {"name": "局部侵犯型(Locally advanced, cT3-4 or cN0-1 and M0)病人接受根治性攝護腺體外放射線治療，依據每次劑量及總劑量進行換算生物等效劑量，其原發部位生物等效劑量(biologically Effective Dose)不低於 150 Gy 且合併荷爾蒙治療的比率。", "type": "observation"},
+        5: {"name": "局部侵犯型(Locally advanced, cT3-4 or cN0-1 and M0)病人接受攝護腺根除術治療的比率。", "type": "observation"},
     },
     "Bladder": {
-        1: {"name": "膀胱癌經尿道腫瘤切除術標本有固有肌肉層描述的比率。", "type": "positive"},
-        2: {"name": "接受膀胱切除術病人完成病理期別的比率。", "type": "positive"},
-        3: {"name": "接受膀胱根除性手術病人淋巴結至少檢查十顆的比率。", "type": "positive"},
+        1: {"name": "膀胱癌之經尿道腫瘤切除術(transurethral resection of bladder tumor, TURBT)標本有描述並看到固有肌肉層(muscularis propria )的比率。", "type": "positive"},
+        2: {"name": "接受膀胱切除術(cystectomy)治療者，完成病理期別的比率。", "type": "positive"},
+        3: {"name": "接受膀胱根除性手術(radical cystectomy)的膀胱癌病人中，病理報告呈現骨盆腔左右之淋巴結≧10 顆的比率。", "type": "positive"},
     },
     "Corpus_Uteri": {
-        2: {"name": "第一型子宮內膜癌早期期別病人接受完整分期手術的比率。", "type": "positive"},
+        2: {"name": "第一型（type I）子宮內膜癌臨床期別第 I 或 II 期病人，有接受完整分期手術的比率。", "type": "positive"},
         3: {"name": "第一型子宮內膜癌指定 FIGO 期別病人術後接受輔助治療的比率。", "type": "positive"},
-        4: {"name": "第一型子宮內膜癌 FIGO III 至 IVA 期病人術後接受輔助治療的比率。", "type": "positive"},
-        5: {"name": "子宮內膜癌病人於術後六十天內開始輔助治療的比率。", "type": "positive"},
-        6: {"name": "第二型子宮內膜癌病人接受完整分期手術的比率。", "type": "positive"},
-        7: {"name": "第二型子宮內膜癌病人術後接受輔助治療的比率。", "type": "positive"},
+        4: {"name": "第一型（type I）子宮內膜癌 FIGO 期別第 III-IVA 手術病人，術後接受輔助性治療的比率。", "type": "positive"},
+        5: {"name": "子宮內膜癌病人接受分期手術與術後輔助治療（化療或放射治療）者，於術後 60 天內開始進行治療的比率。", "type": "positive"},
+        6: {"name": "第二型（type II）子宮內膜癌病人，有接受完整分期手術的比率。", "type": "positive"},
+        7: {"name": "第二型（type II）子宮內膜癌病人，手術後接受輔助治療的百分比。", "type": "positive"},
     },
 }
 
@@ -392,7 +392,7 @@ CORPUS_UTERI_CANCER_RULES = OWNED_CANCER_RULES["Corpus_Uteri"]
 # 胃癌指標
 GASTRIC_CANCER_RULES: dict[int, dict[str, Any]] = {
     1: {
-        "name": "臨床分期為第 I~ IIIC 期之胃及食道賁門癌病人手術後 R0 切除的比率。",
+        "name": "臨床分期為第 I~ IIIC 期之胃及食道賁門(EC junction)癌病人接受手術切除(含內視鏡切除術)後，巨觀下完全切除且顯微鏡下手術邊界為陰性的比率。",
         "type": "positive",
         "denominator": {"op": "all", "rules": [
             {"op": "first_char_in", "field": "3.7", "values": ["1", "2", "3"]},
@@ -406,7 +406,7 @@ GASTRIC_CANCER_RULES: dict[int, dict[str, Any]] = {
         "numerator": {"op": "text_in", "field": "4.1.5", "values": ["0", "C", "D", "E"]},
     },
     3: {
-        "name": "胃及食道賁門癌手術病人於術後 30 天內死亡的比率。",
+        "name": "胃及食道賁門癌接受胃切除手術(含內視鏡切除術)的病患於術後 30 天內死亡的比率。",
         "type": "negative",
         "denominator": {"op": "all", "rules": [
             {"op": "any", "rules": [
@@ -421,7 +421,7 @@ GASTRIC_CANCER_RULES: dict[int, dict[str, Any]] = {
         ]},
     },
     4: {
-        "name": "病理期別第 II-III 期胃及食道賁門癌病人術後接受輔助化療的比率。",
+        "name": "病理期別第 II-III 期胃及食道賁門(EC junction)癌病人接受手術後有做輔助型化療(包含臨床試驗)的比率。",
         "type": "positive",
         "denominator": {"op": "all", "rules": [
             {"op": "first_char_in", "field": "3.13", "values": ["2", "3"]},
@@ -449,7 +449,7 @@ LIVER_CANCER_RULES: dict[int, dict[str, Any]] = {
             ]},
             {"op": "all", "rules": [
                 {"op": "any", "rules": [
-                    {"op": "between", "field": "4.1.4", "min": 20, "max": 25}, {"op": "between", "field": "4.1.4", "min": 27, "max": 29}, {"op": "between", "field": "4.1.4", "min": 30, "max": 32}, {"op": "in", "field": "4.1.4", "values": [34, 35, 38, 54, 55, 59, 60, 66, 90]},
+                    {"op": "between", "field": "4.1.4", "min": 20, "max": 25}, {"op": "between", "field": "4.1.4", "min": 27, "max": 29}, {"op": "between", "field": "4.1.4", "min": 30, "max": 32}, {"op": "between", "field": "4.1.4", "min": 50, "max": 52}, {"op": "in", "field": "4.1.4", "values": [34, 35, 38, 54, 55, 59, 60, 66, 90]},
                 ]},
                 {"op": "date_interval", "start_field": "4.1", "end_field": "4.1.1", "min_days": 0, "max_days": 0},
             ]},
@@ -503,8 +503,8 @@ LIVER_CANCER_RULES: dict[int, dict[str, Any]] = {
 
 # 大腸直腸癌指標
 COLON_RECTUM_CANCER_RULES: dict[int, dict[str, Any]] = {
-    2: {"name": "病理期別第 I-III 期結腸癌手術病人，淋巴結病理檢查 12 顆以上的比率。", "type": "positive", "denominator": {"op": "all", "rules": [{"op": "text_starts_with", "field": "2.6", "values": ["C18"]}, {"op": "first_char_in", "field": "3.13", "values": ["1", "2", "3"]}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}]}, "numerator": {"op": "between", "field": "2.14", "min": 12, "max": 90}},
-    3: {"name": "第 II、III 期直腸癌病人，6 週內開始治療的比率。", "type": "positive", "denominator": {"op": "all", "rules": [{"op": "text_starts_with", "field": "2.6", "values": ["C19", "C20"]}, {"op": "equals", "field": "2.3", "value": 1}, {"op": "first_char_in", "field": "3.7", "values": ["2", "3"]}]}, "numerator": {"op": "date_interval", "start_field": "2.12", "end_field": "4.1", "min_days": 0, "max_days": 42}},
+    2: {"name": "病理期別第 I-III 期結腸癌(Colon Ca)手術病人，淋巴結病理檢查 12 顆以上的比率。", "type": "positive", "denominator": {"op": "all", "rules": [{"op": "text_starts_with", "field": "2.6", "values": ["C18"]}, {"op": "first_char_in", "field": "3.13", "values": ["1", "2", "3"]}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}]}, "numerator": {"op": "between", "field": "2.14", "min": 12, "max": 90}},
+    3: {"name": "第 II、III 期(臨床期別為主)直腸癌(Rectum Ca)病人，6 週內開始治療(手術或放療或 CCRT)的比率。", "type": "positive", "denominator": {"op": "all", "rules": [{"op": "text_starts_with", "field": "2.6", "values": ["C19", "C20"]}, {"op": "equals", "field": "2.3", "value": 1}, {"op": "first_char_in", "field": "3.7", "values": ["2", "3"]}]}, "numerator": {"op": "date_interval", "start_field": "2.12", "end_field": "4.1", "min_days": 0, "max_days": 42}},
 }
 
 # 胰臟癌指標
