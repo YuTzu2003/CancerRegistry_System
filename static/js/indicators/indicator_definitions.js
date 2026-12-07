@@ -532,7 +532,7 @@
     try {
       await fetchJson(`/api/indicators/definition-versions/${encodeURIComponent(selected)}`, { method: 'DELETE' });
       await loadVersions('default');
-      showStatus(`已刪除版本「${name}」，目前顯示 115 年度指標定義（系統基準）。`);
+      showStatus(`已刪除版本「${name}」，目前顯示 115 年度指標定義(系統基準)。`);
     } catch (error) { showStatus(error.message, true); }
     finally { busy = false; updateControls(); }
   });

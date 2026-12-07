@@ -192,8 +192,9 @@ def export_pbi_dataset(
     same ``cancer_group_rules.py`` logic used by the Flask dashboard.
 
     ``separate_cancer_sheets`` is for the browser-download workflow: it writes
-    one worksheet per selected cancer parent group. Power BI publishing keeps
-    the existing single ``Sheet1`` contract for PBIX compatibility.
+    original case columns per cancer parent group and a separate Power BI sheet
+    with all selected cases and helper columns. Power BI publishing keeps the
+    existing single ``Sheet1`` contract for PBIX compatibility.
     """
     source = Path(source_path).resolve()
     output = Path(output_path).resolve()
@@ -257,6 +258,10 @@ def export_pbi_dataset(
     if len(translated) != len(set(translated)):
         raise ValueError("年報欄位轉換後出現重複名稱，無法提供給 Power BI 公版。")
     result.columns = translated
+    # Retain the original case values for the per-cancer sheets before any
+    # coercion needed by the existing Power BI template is applied.
+    case_columns = translated[:len(df.columns)]
+    case_result = result.loc[:, case_columns].copy() if separate_cancer_sheets else None
     # The downloadable workbook is intended to retain the registry's original
     # text codes (for example 2M/2E).  Keep the existing integer coercion for
     # Power BI publishing unless the caller explicitly requests preservation.
@@ -274,16 +279,17 @@ def export_pbi_dataset(
     try:
         with pd.ExcelWriter(temporary, engine="openpyxl") as writer:
             if separate_cancer_sheets:
-                used_sheet_names = {"ReportMeta"}
+                used_sheet_names = {"ReportMeta", "PowerBI資料"}
                 # CancerParentGroupName is the same parent grouping used by
                 # the annual-report cancer buttons.  It prevents a parent
                 # selection and its checked leaf nodes from creating duplicate
                 # worksheets in one downloaded workbook.
-                for cancer_name, cancer_rows in result.groupby(
+                for cancer_name, row_indexes in result.groupby(
                     "CancerParentGroupName", sort=False, dropna=False
-                ):
+                ).groups.items():
                     sheet_name = _worksheet_name(cancer_name, used_sheet_names)
-                    cancer_rows.to_excel(writer, sheet_name=sheet_name, index=False)
+                    case_result.loc[row_indexes].to_excel(writer, sheet_name=sheet_name, index=False)
+                result.to_excel(writer, sheet_name="PowerBI資料", index=False)
             else:
                 # Match the existing source workbook's main sheet name so the
                 # published PBIX only needs a path change, not query remapping.
@@ -306,5 +312,5 @@ def export_pbi_dataset(
         "output": str(output),
         "rows": len(result),
         "classified_rows": int((result["CancerGroupKey"] != "").sum()),
-        "sheets": int(result["CancerParentGroupName"].nunique(dropna=False)) if separate_cancer_sheets else 1,
+        "sheets": int(result["CancerParentGroupName"].nunique(dropna=False)) + 1 if separate_cancer_sheets else 1,
     }
