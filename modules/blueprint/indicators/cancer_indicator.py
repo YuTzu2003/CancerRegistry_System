@@ -601,6 +601,7 @@ PANCREATIC_CANCER_RULES: dict[int, dict[str, Any]] = {
         "denominator": {
             "op": "all",
             "rules": [
+                {"op": "date_year_between", "field": "2.5", "min": 2022, "max": 9999},
                 {"op": "text_in", "field": "2.8", "values": PANCREATIC_ADENOCARCINOMA_HISTOLOGIES},
                 {"op": "text_in", "field": "2.3", "values": ["1", "2"]},
                 {"op": "text_equals", "field": "2.9", "value": "3"},
