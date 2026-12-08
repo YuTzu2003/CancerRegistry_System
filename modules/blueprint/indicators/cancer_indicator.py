@@ -292,7 +292,7 @@ OWNED_CANCER_RULES: dict[str, dict[int, dict[str, Any]]] = {
         3: {"name": "術後病理診斷為卵巢癌之病患，首次手術紀錄無殘存腫瘤大小的比率。", "type": "positive"},
     },
     "Prostate": {
-        1: {"name": "新診斷攝護腺癌病人治療前有肛診檢查的比率。", "type": "positive"},
+        1: {"name": "新診斷之攝護腺癌病人治療前有做肛診檢查的比率。", "type": "positive"},
         2: {"name": "新診斷之攝護腺腺癌(adenocarcinoma)病人病理組織確診前 3 個月內有 PSA 值的比率。", "type": "positive"},
         3: {"name": "局限性低風險病人以 active surveillance, watchful waiting or observation 為初始治療方式的比率。", "type": "observation"},
         4: {"name": "局部侵犯型(Locally advanced, cT3-4 or cN0-1 and M0)病人接受根治性攝護腺體外放射線治療，依據每次劑量及總劑量進行換算生物等效劑量，其原發部位生物等效劑量(biologically Effective Dose)不低於 150 Gy 且合併荷爾蒙治療的比率。", "type": "observation"},
@@ -305,7 +305,7 @@ OWNED_CANCER_RULES: dict[str, dict[int, dict[str, Any]]] = {
     },
     "Corpus_Uteri": {
         2: {"name": "第一型（type I）子宮內膜癌臨床期別第 I 或 II 期病人，有接受完整分期手術的比率。", "type": "positive"},
-        3: {"name": "第一型子宮內膜癌指定 FIGO 期別病人術後接受輔助治療的比率。", "type": "positive"},
+        3: {"name": "第一型（type I）子宮內膜癌 FIGO 期別第 IB 期且 grade 3 或第 II 期（扣除接受radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。", "type": "positive"},
         4: {"name": "第一型（type I）子宮內膜癌 FIGO 期別第 III-IVA 手術病人，術後接受輔助性治療的比率。", "type": "positive"},
         5: {"name": "子宮內膜癌病人接受分期手術與術後輔助治療（化療或放射治療）者，於術後 60 天內開始進行治療的比率。", "type": "positive"},
         6: {"name": "第二型（type II）子宮內膜癌病人，有接受完整分期手術的比率。", "type": "positive"},
@@ -374,7 +374,7 @@ OWNED_CANCER_RULES["Prostate"].update({
 # 子宮體癌指標
 OWNED_CANCER_RULES["Corpus_Uteri"].update({
     2: {**OWNED_CANCER_RULES["Corpus_Uteri"][2], "denominator": {"op": "all", "rules": [{"op": "in", "field": "2.8", "values": TYPE_I_HISTOLOGIES}, {"op": "stage_in", "field": "3.7", "values": ["1", "1A", "1B", "1C", "2"]}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}, {"op": "not", "rule": {"op": "all", "rules": [{"op": "stage_in", "field": "3.7", "values": ["1A"]}, {"op": "text_in", "field": "2.10.1", "values": ["1", "L"]}]}}]}, "numerator": {"op": "all", "rules": [{"op": "between", "field": "4.1.4", "min": 50, "max": 79}, {"op": "between", "field": "4.1.7", "min": 3, "max": 7}]}},
-    3: {**OWNED_CANCER_RULES["Corpus_Uteri"][3], "denominator": {"op": "all", "rules": [{"op": "in", "field": "2.8", "values": TYPE_I_HISTOLOGIES}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}, {"op": "any", "rules": [{"op": "all", "rules": [{"op": "date_year_between", "field": "2.5", "min": 1, "max": 2023}, {"op": "any", "rules": [{"op": "all", "rules": [{"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["1B"]}, {"op": "text_in", "field": "2.10.2", "values": ["3", "H", "C"]}]}, {"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["2"]}]}, {"op": "not_in", "field": "4.1.4", "values": [60, 61, 62, 63, 64]}]}, {"op": "all", "rules": [{"op": "date_year_between", "field": "2.5", "min": 2024, "max": 9999}, {"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["1C", "2A", "2B", "2C"]}]}]}]}, "numerator": {"op": "any_date_on_or_after", "reference_field": "4.1.2", "candidate_fields": ["4.2.1.3", "4.3.4"]}},
+    3: {**OWNED_CANCER_RULES["Corpus_Uteri"][3], "denominator": {"op": "all", "rules": [{"op": "in", "field": "2.8", "values": TYPE_I_HISTOLOGIES}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}, {"op": "any", "rules": [{"op": "all", "rules": [{"op": "date_year_between", "field": "2.5", "min": 1, "max": 2023}, {"op": "any", "rules": [{"op": "all", "rules": [{"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["1B"]}, {"op": "text_in", "field": "2.10.2", "values": ["3", "H", "C"]}]}, {"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["2"]}]}, {"op": "not_in", "field": "4.1.4", "values": [60, 61, 62, 63, 64]}]}, {"op": "all", "rules": [{"op": "date_year_between", "field": "2.5", "min": 2024, "max": 9999}, {"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["1C", "2A", "2B", "2C"]}, {"op": "not_in", "field": "4.1.4", "values": [60, 61, 62, 63, 64]}]}]}]}, "numerator": {"op": "any_date_on_or_after", "reference_field": "4.1.2", "candidate_fields": ["4.2.1.3", "4.3.4"]}},
     4: {**OWNED_CANCER_RULES["Corpus_Uteri"][4], "denominator": {"op": "all", "rules": [{"op": "in", "field": "2.8", "values": TYPE_I_HISTOLOGIES}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}, {"op": "valid_date", "field": "4.1.2"}, {"op": "any", "rules": [{"op": "all", "rules": [{"op": "date_year_between", "field": "2.5", "min": 1, "max": 2023}, {"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["3", "3A", "3B", "3C1", "3C2", "4A"]}]}, {"op": "all", "rules": [{"op": "date_year_between", "field": "2.5", "min": 2024, "max": 9999}, {"op": "preferred_stage_in", "preferred_field": "3.21", "fallback_field": "3.13", "invalid_values": ["", "0000", "8888", "9999"], "values": ["3", "3A", "3A1", "3A2", "3B", "3B1", "3B2", "3C", "3C1", "3C1I", "3C1II", "3C2", "3C2I", "3C2II", "4A"]}]}]}]}, "numerator": {"op": "any_date_on_or_after", "reference_field": "4.1.2", "candidate_fields": ["4.2.1.3", "4.3.4", "4.3.10", "4.3.15"]}},
     5: {**OWNED_CANCER_RULES["Corpus_Uteri"][5], "denominator": {"op": "all", "rules": [{"op": "concatenated_text_in", "fields": ["2.3", "2.3.1", "2.3.2"], "values": ["111", "221"]}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}, {"op": "any_date_on_or_after", "reference_field": "4.1.2", "candidate_fields": ["4.2.1.3", "4.3.4"]}]}, "numerator": {"op": "earliest_on_or_after_within", "reference_field": "4.1.2", "candidate_fields": ["4.2.1.3", "4.3.4"], "min_days": 0, "max_days": 60}},
     6: {**OWNED_CANCER_RULES["Corpus_Uteri"][6], "denominator": {"op": "all", "rules": [{"op": "in", "field": "2.8", "values": TYPE_II_HISTOLOGIES}, {"op": "between", "field": "4.1.4", "min": 30, "max": 90}]}, "numerator": {"op": "all", "rules": [{"op": "between", "field": "4.1.4", "min": 50, "max": 79}, {"op": "between", "field": "4.1.7", "min": 3, "max": 7}, {"op": "any", "rules": [{"op": "equals", "field": "4.1.9", "value": 4}, {"op": "zero_fill_text_in", "field": "3.3", "width": 2, "values": ["01", "10"]}, {"op": "zero_fill_text_in", "field": "3.2", "width": 2, "values": ["01", "10"]}]}]}},
@@ -435,7 +435,7 @@ GASTRIC_CANCER_RULES: dict[int, dict[str, Any]] = {
 # 肝癌指標
 LIVER_CANCER_RULES: dict[int, dict[str, Any]] = {
     1: {
-        "name": "極早期和早期肝細胞癌病人接受治癒性療法的比率。",
+        "name": "極早期和早期肝癌(肝細胞癌)病人接受治癒性療法的比率。",
         "type": "positive",
         "denominator": {"op": "all", "rules": [
             {"op": "equals", "field": "2.3.2", "value": 1},
@@ -601,6 +601,7 @@ PANCREATIC_CANCER_RULES: dict[int, dict[str, Any]] = {
         "denominator": {
             "op": "all",
             "rules": [
+                {"op": "date_year_between", "field": "2.5", "min": 2022, "max": 9999},
                 {"op": "text_in", "field": "2.8", "values": PANCREATIC_ADENOCARCINOMA_HISTOLOGIES},
                 {"op": "text_in", "field": "2.3", "values": ["1", "2"]},
                 {"op": "text_equals", "field": "2.9", "value": "3"},
@@ -727,7 +728,7 @@ CERVICAL_CANCER_RULES: dict[int, dict[str, Any]] = {
         "numerator": {
             "op": "date_interval",
             "start_field": "4.2.1.3",
-            "end_field": "????????",
+            "end_field": "4.2.1.4",
             "min_days": 0,
             "max_days": 63,
         },
@@ -754,7 +755,7 @@ CERVICAL_CANCER_RULES: dict[int, dict[str, Any]] = {
     },
     5: {
         "name": "指定FIGO期別子宮頸癌首次接受放療時合併化療的比率",
-        "type": "unspecified",
+        "type": "positive",
         "denominator": {
             "op": "all",
             "rules": [
@@ -772,7 +773,7 @@ CERVICAL_CANCER_RULES: dict[int, dict[str, Any]] = {
         },
         "numerator": {
             "op": "text_in",
-            "field": "????????????",
+            "field": "4.2.1.6",
             "values": ["2", "3", "6", "7"],
         },
     },
@@ -860,7 +861,7 @@ BREAST_CANCER_RULES: dict[int, dict[str, Any]] = {
         "numerator": {
             "op": "all",
             "rules": [
-                {"op": "text_in", "field": "????????", "values": ["00", "04", "09", "10"]},
+                {"op": "in", "field": "4.2.1.8", "values": ["00", "04", "09", "10"]},
                 {"op": "greater_than_or_equal", "field": "4.2.2.2.2", "value": 4000},
             ],
         },
@@ -898,14 +899,11 @@ BREAST_CANCER_RULES: dict[int, dict[str, Any]] = {
                 {"op": "between", "field": "2.15", "min": 1, "max": 97},
                 {"op": "text_in", "field": "2.3", "values": ["1", "2"]},
                 {"op": "between", "field": "4.1.4", "min": 10, "max": 90},
-                {
-                    "op": "not",
-                    "rule": {"op": "first_char_in", "field": "SUMMARY_STAGE", "values": ["4"]},
-                },
+                {"op": "stage_first_char_in", "field": "SUMMARY_STAGE", "values": ["0", "1", "2", "3"]},
             ],
         },
         "numerator": {
-            "op": "text_in",
+            "op": "in",
             "field": "4.3.14",
             "values": ["01", "20", "21", "31"],
         },

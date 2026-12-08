@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pandas as pd
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+
 
 
 HEADER_FILL = PatternFill("solid", fgColor="E7EDF2")
@@ -68,3 +70,37 @@ def create_indicators_excel(dataframe: pd.DataFrame, original_column_count: int)
 
     output.seek(0)
     return output
+
+
+def create_indicators_download(dataframe, cancers, year_start, year_end, rules_by_cancer=None):
+    """Return one cancer-specific workbook, or a ZIP of separate workbooks."""
+    from modules.blueprint.indicators.analysis import _year_mask, build_indicators_export_frame
+    from modules.blueprint.indicators.catalog import cancer_case_mask, get_cancer_label
+    selected = list(dict.fromkeys(str(key) for key in cancers if str(key).strip()))
+    if not selected:
+        raise ValueError("請至少選擇一個癌別。")
+    year_mask, error = _year_mask(dataframe, year_start, year_end)
+    if error:
+        raise ValueError(error)
+
+    def workbook_for(key):
+        cases = dataframe.loc[year_mask & cancer_case_mask(dataframe, key)].copy()
+        export_frame = build_indicators_export_frame(
+            cases, [key], year_start, year_end,
+            cancer_label_getter=get_cancer_label,
+            rules_by_cancer=rules_by_cancer,
+        )
+        return create_indicators_excel(export_frame, len(dataframe.columns))
+
+    if len(selected) == 1:
+        key = selected[0]
+        return (workbook_for(key),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                f"{get_cancer_label(key)}指標.xlsx")
+
+    output = BytesIO()
+    with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
+        for key in selected:
+            archive.writestr(f"{get_cancer_label(key)}指標.xlsx", workbook_for(key).getvalue())
+    output.seek(0)
+    return output, "application/zip", "癌別指標.zip"

@@ -80,7 +80,6 @@ def get_column_names(df):
     }
 
 # 性別年齡分布圖
-
 def _empty_dashboard_response(message="查無符合條件資料！", histology_reason=""):
     labels = ['≦19', '20-24', '25-29', '30-34', '35-39', '40-44', '45-49', '50-54', '55-59', '60-64', '65-69', '70-74', '75-79', '80-84', '≧85']
     return {
@@ -483,6 +482,8 @@ def calculate_diagnosis_classification(df, cols):
         "class2_total": 0, "2_2_1": 0, "2_2_3": 0,
         "class3_total": 0, "3_2_0": 0, "3_3_2": 0,
         "total_count": 0}
+    codes = ("0_1_5", "0_1_6", "0_1_9", "2_2_4", "3_2_2", "3_2_5", "3_2_6", "3_2_7", "3_2_9", "3_3_0", "3_3_4", "3_3_5", "3_3_6", "3_3_7", "3_3_9", "5_5_0")
+    data.update({code: 0 for code in codes})
     class_col = cols.get("class_col")
     diag_status_col = cols.get("diag_status_col")
     treat_status_col = cols.get("treat_status_col")
@@ -521,6 +522,10 @@ def calculate_diagnosis_classification(df, cols):
                 data["class3_total"] += 1
                 if d == "2" and t == "0": data["3_2_0"] += 1
                 if d == "3" and t == "2": data["3_3_2"] += 1
+            if diag_status_col in df.columns and treat_status_col in df.columns:
+                code = "_".join(normalize_case_code(row[col]) for col in (class_col, diag_status_col, treat_status_col))
+                if code in codes:
+                    data[code] += 1
     return data
 
 # 存活率（Kaplan–Meier）

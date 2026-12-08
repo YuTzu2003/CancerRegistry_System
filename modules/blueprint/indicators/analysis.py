@@ -17,6 +17,7 @@ from modules.blueprint.indicators.indicator_definitions import (get_indicator_de
 from modules.blueprint.indicators.exclusion_rules import _clean_code, _find_column, apply_global_indicators_exclusions
 
 logger = logging.getLogger(__name__)
+PANCREAS_INDICATOR_7_NOTE = "此指標僅提供2022年(含)以後診斷個案數據分析。"
 
 def _prostate_indicators_1_2_cases(cancer_cases):
     """Class 0/1 are eligible for both numerator and denominator of indicators 1/2."""
@@ -45,6 +46,14 @@ def _year_mask(frame, year_start, year_end):
 
     years = frame[diagnosis_col].map(diagnosis_year)
     return years.between(int(year_start), int(year_end), inclusive="both").fillna(False), ""
+
+
+def _indicator_cases(cases, cancer_key, indicator_id):
+    """Apply indicator-specific eligibility independently of a selected rule version."""
+    if cancer_key == "Pancreas" and int(indicator_id) == 7:
+        year_mask, _ = _year_mask(cases, 2022, 9999)
+        return cases.loc[year_mask]
+    return cases
 
 
 # ---------------------------------------------------------------------------
@@ -133,6 +142,7 @@ def build_indicators_export_frame(frame, cancers, year_start, year_end, cancer_l
                 if cancer_key == "Prostate" and indicator_id in {1, 2}
                 else included_cases
             )
+            denominator_cases = _indicator_cases(denominator_cases, cancer_key, indicator_id)
             numerator_cases = denominator_cases
             numerator_masks = definition["calculator"](numerator_cases)
             denominator_masks = numerator_masks
@@ -209,6 +219,7 @@ def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=Non
                 if cancer_key == "Prostate" and definition["id"] in {1, 2}
                 else included_cases
             )
+            denominator_cases = _indicator_cases(denominator_cases, cancer_key, definition["id"])
             numerator_cases = denominator_cases
             numerator_masks = definition["calculator"](numerator_cases)
             denominator_masks = numerator_masks
@@ -241,11 +252,13 @@ def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=Non
                 "target_value": definition.get("target_value"),
                 "target_operator": definition.get("target_operator"),
                 "calculation_error": calculation_error,
+                "not_applicable": cancer_key == "Pancreas" and definition["id"] == 7 and int(year_end) < 2022,
+                "applicability_note": PANCREAS_INDICATOR_7_NOTE if cancer_key == "Pancreas" and definition["id"] == 7 else "",
             })
             if system_corpus_periods and cancer_key == "Corpus_Uteri" and definition["id"] == 3:
                 periods = [
                     (1, 2023, "第一型（type I）子宮內膜癌 FIGO 期別第 IB 期且 grade 3 或第 II 期（扣除接受radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 112 年 12 月 31 日前新診斷)", "分母中，手術後接受輔助治療（放射線治療或化學治療）的人數。(#排除接受 radical hysterectomy 手術病人。)"),
-                    (2024, 9999, "第一型（type I）子宮內膜癌，2023 FIGO 期別第 II 期（扣除接受 radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 113 年 1 月 1 日起新診斷)", "第一型（type I）子宮內膜癌 2023 FIGO 期別第 II 期接受手術的人數。 (無排除條件)"),
+                    (2024, 9999, "第一型（type I）子宮內膜癌，2023 FIGO 期別第 II 期（扣除接受 radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 113 年 1 月 1 日起新診斷)", "第一型（type I）子宮內膜癌 2023 FIGO 期別第 II 期接受手術的人數。 (排除手術代碼 60–64 的病人。)"),
                 ]
                 breakdown = []
                 for first, last, label, denominator_text in periods:
