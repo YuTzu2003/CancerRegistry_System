@@ -292,7 +292,7 @@ OWNED_CANCER_RULES: dict[str, dict[int, dict[str, Any]]] = {
         3: {"name": "術後病理診斷為卵巢癌之病患，首次手術紀錄無殘存腫瘤大小的比率。", "type": "positive"},
     },
     "Prostate": {
-        1: {"name": "新診斷攝護腺癌病人治療前有肛診檢查的比率。", "type": "positive"},
+        1: {"name": "新診斷之攝護腺癌病人治療前有做肛診檢查的比率。", "type": "positive"},
         2: {"name": "新診斷之攝護腺腺癌(adenocarcinoma)病人病理組織確診前 3 個月內有 PSA 值的比率。", "type": "positive"},
         3: {"name": "局限性低風險病人以 active surveillance, watchful waiting or observation 為初始治療方式的比率。", "type": "observation"},
         4: {"name": "局部侵犯型(Locally advanced, cT3-4 or cN0-1 and M0)病人接受根治性攝護腺體外放射線治療，依據每次劑量及總劑量進行換算生物等效劑量，其原發部位生物等效劑量(biologically Effective Dose)不低於 150 Gy 且合併荷爾蒙治療的比率。", "type": "observation"},
@@ -305,7 +305,7 @@ OWNED_CANCER_RULES: dict[str, dict[int, dict[str, Any]]] = {
     },
     "Corpus_Uteri": {
         2: {"name": "第一型（type I）子宮內膜癌臨床期別第 I 或 II 期病人，有接受完整分期手術的比率。", "type": "positive"},
-        3: {"name": "第一型子宮內膜癌指定 FIGO 期別病人術後接受輔助治療的比率。", "type": "positive"},
+        3: {"name": "第一型（type I）子宮內膜癌 FIGO 期別第 IB 期且 grade 3 或第 II 期（扣除接受radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。", "type": "positive"},
         4: {"name": "第一型（type I）子宮內膜癌 FIGO 期別第 III-IVA 手術病人，術後接受輔助性治療的比率。", "type": "positive"},
         5: {"name": "子宮內膜癌病人接受分期手術與術後輔助治療（化療或放射治療）者，於術後 60 天內開始進行治療的比率。", "type": "positive"},
         6: {"name": "第二型（type II）子宮內膜癌病人，有接受完整分期手術的比率。", "type": "positive"},
@@ -435,7 +435,7 @@ GASTRIC_CANCER_RULES: dict[int, dict[str, Any]] = {
 # 肝癌指標
 LIVER_CANCER_RULES: dict[int, dict[str, Any]] = {
     1: {
-        "name": "極早期和早期肝細胞癌病人接受治癒性療法的比率。",
+        "name": "極早期和早期肝癌(肝細胞癌)病人接受治癒性療法的比率。",
         "type": "positive",
         "denominator": {"op": "all", "rules": [
             {"op": "equals", "field": "2.3.2", "value": 1},
