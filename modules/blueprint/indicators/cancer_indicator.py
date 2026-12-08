@@ -727,7 +727,7 @@ CERVICAL_CANCER_RULES: dict[int, dict[str, Any]] = {
         "numerator": {
             "op": "date_interval",
             "start_field": "4.2.1.3",
-            "end_field": "????????",
+            "end_field": "4.2.1.4",
             "min_days": 0,
             "max_days": 63,
         },
@@ -754,7 +754,7 @@ CERVICAL_CANCER_RULES: dict[int, dict[str, Any]] = {
     },
     5: {
         "name": "指定FIGO期別子宮頸癌首次接受放療時合併化療的比率",
-        "type": "unspecified",
+        "type": "positive",
         "denominator": {
             "op": "all",
             "rules": [
@@ -772,7 +772,7 @@ CERVICAL_CANCER_RULES: dict[int, dict[str, Any]] = {
         },
         "numerator": {
             "op": "text_in",
-            "field": "????????????",
+            "field": "4.2.1.6",
             "values": ["2", "3", "6", "7"],
         },
     },
@@ -860,7 +860,7 @@ BREAST_CANCER_RULES: dict[int, dict[str, Any]] = {
         "numerator": {
             "op": "all",
             "rules": [
-                {"op": "text_in", "field": "????????", "values": ["00", "04", "09", "10"]},
+                {"op": "in", "field": "4.2.1.8", "values": ["00", "04", "09", "10"]},
                 {"op": "greater_than_or_equal", "field": "4.2.2.2.2", "value": 4000},
             ],
         },
@@ -898,14 +898,11 @@ BREAST_CANCER_RULES: dict[int, dict[str, Any]] = {
                 {"op": "between", "field": "2.15", "min": 1, "max": 97},
                 {"op": "text_in", "field": "2.3", "values": ["1", "2"]},
                 {"op": "between", "field": "4.1.4", "min": 10, "max": 90},
-                {
-                    "op": "not",
-                    "rule": {"op": "first_char_in", "field": "SUMMARY_STAGE", "values": ["4"]},
-                },
+                {"op": "stage_first_char_in", "field": "SUMMARY_STAGE", "values": ["0", "1", "2", "3"]},
             ],
         },
         "numerator": {
-            "op": "text_in",
+            "op": "in",
             "field": "4.3.14",
             "values": ["01", "20", "21", "31"],
         },
