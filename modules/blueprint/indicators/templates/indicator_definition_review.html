@@ -55,6 +55,6 @@
 <div id="definitionReview" data-cancers='{{ definition_cancers|tojson }}' data-can-approve="{{ 'true' if can_approve_definitions else 'false' }}"></div>
 {% endblock %}
 {% block extra_scripts %}
-<script src="{{ url_for('static', filename='js/indicators/indicator_rule_editor.js', v='20261101-field-fix') }}"></script>
-<script src="{{ url_for('static', filename='js/indicators/indicator_definition_review.js', v='20261101-review-no-restore') }}"></script>
+<script src="{{ url_for('static', filename='js/indicators/indicator_rule_editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/indicators/indicator_definition_review.js') }}"></script>
 {% endblock %}
