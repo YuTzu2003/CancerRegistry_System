@@ -35,6 +35,25 @@ class CancerSpec:
 
 SOLID_TUMOR_EXCLUDED_HISTOLOGY = frozenset({"9140"})
 SOLID_TUMOR_EXCLUDED_RANGES = ((9590, 9993),)
+OVARY_EXCLUDED_CODES = frozenset({
+    # 7: Germ cell tumors
+    "82403", "82433", "82463", "82493", "83403", "84103", "87203",
+    "90603", "90643", "90703", "90713", "90803", "90813", "90833",
+    "90843", "90853", "90903", "90913", "91003", "91013", "93913", "94733",
+    # 8: Sex cord-stromal tumors
+    "85903", "85913", "86003", "86203", "86213", "86223", "86233",
+    "86303", "86313", "86323", "86343", "86403", "86503", "86703", "88103",
+    # 11: Sarcoma
+    "88003", "88013", "88023", "88043", "88053", "88153", "88303",
+    "88903", "88913", "88963", "89103", "89203", "89303", "89313",
+    "89333", "89353", "89363", "89903", "91203", "91803", "93643", "95403", "95813",
+    # 12: Other malignancy
+    "80003", "80013", "80023", "80053", "81533", "84013", "87303",
+    "88063", "89403", "89513", "89603", "90503", "90513", "90523",
+    "91103", "94403", "95803",
+    # 13: No microscopic confirmation
+    "99903",
+})
 
 # Add a cancer type here with its rule declaration and case-selection criteria.
 CANCER_SPECS: dict[str, CancerSpec] = {
@@ -201,4 +220,10 @@ def cancer_case_mask(frame: pd.DataFrame, cancer_key: str) -> pd.Series:
         histology_number = pd.to_numeric(histology, errors="coerce")
         for start, end in spec.histology_exclude_ranges:
             mask &= ~histology_number.between(start, end, inclusive="both")
+    if cancer_key == "Ovary":
+        behavior_column = _find_column(frame.columns, "2.9", ("性態碼", "behavior"))
+        behavior = frame[behavior_column].map(_clean_code) if behavior_column else pd.Series("", index=frame.index)
+        codes = histology.str.replace("/", "", regex=False)
+        codes = codes.where(codes.str.len() == 5, codes + behavior)
+        mask &= ~codes.isin(OVARY_EXCLUDED_CODES)
     return mask.fillna(False)

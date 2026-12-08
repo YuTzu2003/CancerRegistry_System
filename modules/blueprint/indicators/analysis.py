@@ -245,7 +245,7 @@ def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=Non
             if system_corpus_periods and cancer_key == "Corpus_Uteri" and definition["id"] == 3:
                 periods = [
                     (1, 2023, "第一型（type I）子宮內膜癌 FIGO 期別第 IB 期且 grade 3 或第 II 期（扣除接受radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 112 年 12 月 31 日前新診斷)", "分母中，手術後接受輔助治療（放射線治療或化學治療）的人數。(#排除接受 radical hysterectomy 手術病人。)"),
-                    (2024, 9999, "第一型（type I）子宮內膜癌，2023 FIGO 期別第 II 期（扣除接受 radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 113 年 1 月 1 日起新診斷)", "第一型（type I）子宮內膜癌 2023 FIGO 期別第 II 期接受手術的人數。 (無排除條件)"),
+                    (2024, 9999, "第一型（type I）子宮內膜癌，2023 FIGO 期別第 II 期（扣除接受 radical hysterectomy 手術）病人，手術後接受輔助治療（放射線治療或化學治療）的比率。(適用於 113 年 1 月 1 日起新診斷)", "第一型（type I）子宮內膜癌 2023 FIGO 期別第 II 期接受手術的人數。 (排除手術代碼 60–64 的病人。)"),
                 ]
                 breakdown = []
                 for first, last, label, denominator_text in periods:
