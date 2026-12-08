@@ -101,6 +101,7 @@ def _render_pdf_and_images(browser, html_content, charts_data, format_pdf, needs
                 .indicator-export-chart { gap: 8px !important; margin-top: 8px !important; }
                 .indicator-export-head { min-height: 50px !important; padding: 5px 10px !important; }
                 .indicator-export-title { font-size: 13px !important; }
+                .indicator-export-title .indicator-applicability-note { font-size: 11px !important; }
                 .indicator-export-meta { font-size: 11px !important; gap: 12px !important; }
                 .indicator-export-body { height: 50px !important; }
                 .indicator-export-track { height: 11px !important; top: 18px !important; }
@@ -166,6 +167,9 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             .indicator-export-table td:nth-child(7) { width: 7%; white-space: nowrap; }
             .indicator-export-table th:nth-child(8),
             .indicator-export-table td:nth-child(8) { width: 11%; white-space: nowrap; }
+            .indicator-export-table td .indicator-applicability-note {
+                color: #b4232c; display: block; font-size: 9px; font-weight: 700; margin-top: 2px;
+            }
             /* Keep the histology table consistent in Chinese and English exports. */
             .annual-histology-table { table-layout: fixed; }
             .annual-histology-table .annual-histology-name-col,
@@ -215,6 +219,9 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             .indicator-export-card.is-success .indicator-export-head { background: #e8f6f5; }
             .indicator-export-card.is-warning .indicator-export-head { background: #fdebec; }
             .indicator-export-title { color: #1f2937; font-size: 10px; font-weight: 700; min-width: 0; }
+            .indicator-export-title .indicator-applicability-note {
+                color: #b4232c; display: inline; font-size: 7px; font-weight: 700; margin-left: 6px; margin-top: 0;
+            }
             .indicator-export-meta {
                 align-items: center; color: #374151; display: flex; flex: 0 0 auto;
                 font-size: 8px; gap: 10px; white-space: nowrap;
@@ -483,12 +490,20 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                                 color_match = re.search(r'color:\s*([^;]+)', style_str)
                                 if color_match:
                                     font_color = color_match.group(1).strip()
+
+                                applicability_node = (cell.find('small', class_='indicator-applicability-note')
+                                                      if is_indicator_export else None)
+                                applicability_note = applicability_node.get_text(strip=True) if applicability_node else None
+                                cell_text = cell.text.strip()
+                                if applicability_note and cell_text.endswith(applicability_note):
+                                    cell_text = cell_text[:-len(applicability_note)].rstrip()
                                 
                                 # Mark the grid
                                 for r in range(rowspan):
                                     for c in range(colspan):
                                         grid[(r_idx + r, c_idx + c)] = {
-                                            'text': cell.text.strip(),
+                                            'text': cell_text,
+                                            'applicability_note': applicability_note,
                                             'is_head': is_bold,
                                             'alignment': alignment,
                                             'font_color': font_color,
@@ -504,7 +519,18 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                         if max_cols > 0:
                             w_table = doc.add_table(rows=len(rows), cols=max_cols)
                             w_table.style = 'Table Grid'
-                            if is_histology_table and max_cols == 4:
+                            if is_indicator_export and 'indicator-export-table' in table_classes and max_cols == 8:
+                                # Reserve space for the three prose columns instead of
+                                # giving one-word counts the same width as definitions.
+                                w_table.autofit = False
+                                available_width = section.page_width - section.left_margin - section.right_margin
+                                indicator_percentages = [8, 5, 19, 23, 23, 6, 6, 10]
+                                for col_idx, percentage in enumerate(indicator_percentages):
+                                    width = int(available_width * percentage / 100)
+                                    w_table.columns[col_idx].width = width
+                                    for row in w_table.rows:
+                                        row.cells[col_idx].width = width
+                            elif is_histology_table and max_cols == 4:
                                 # Match the fixed 20 / 50 / 13 / 17 percent layout used in the PDF.
                                 w_table.autofit = False
                                 histology_widths = [Inches(1.8), Inches(4.5), Inches(1.17), Inches(1.53)]
@@ -541,6 +567,15 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                                             if data['font_color']:
                                                 if 'darkred' in data['font_color']: run.font.color.rgb = RGBColor(139, 0, 0)
                                                 elif 'red' in data['font_color']: run.font.color.rgb = RGBColor(255, 0, 0)
+                                    if data['applicability_note']:
+                                        note_paragraph = w_cell.add_paragraph()
+                                        note_paragraph.alignment = data['alignment']
+                                        note_paragraph.paragraph_format.space_before = Pt(2)
+                                        note_paragraph.paragraph_format.space_after = Pt(0)
+                                        note_run = note_paragraph.add_run(data['applicability_note'])
+                                        note_run.font.size = Pt(8)
+                                        note_run.font.bold = True
+                                        note_run.font.color.rgb = RGBColor(180, 35, 44)
                                     # Ensure minimal padding to prevent overlap
                                     written.add((mr, mc))
 
