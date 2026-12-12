@@ -2346,62 +2346,14 @@
 
 
 
-  function diagnosisClassificationMappings() {
-    return [
-      {
-        title: t('class0'),
-        totalKey: 'class0_total',
-        subClasses: [
-          { key: '0_1_0', label: t('class010') },
-          { key: '0_1_2', label: t('class012') }
-        ]
-      },
-      {
-        title: t('class1'),
-        totalKey: 'class1_total',
-        subClasses: [
-          { key: '1_1_1', label: t('class111') },
-          { key: '1_1_3', label: t('class113') },
-          { key: '1_1_4', label: t('class114') }
-        ]
-      },
-      {
-        title: t('class2'),
-        totalKey: 'class2_total',
-        subClasses: [
-          { key: '2_2_1', label: t('class221') },
-          { key: '2_2_3', label: t('class223') }
-        ]
-      },
-      {
-        title: t('class3'),
-        totalKey: 'class3_total',
-        subClasses: [
-          { key: '3_2_0', label: t('class320') },
-          { key: '3_3_2', label: t('class332') }
-        ]
-      }
-    ];
-  }
-
-
-
   function classificationBlock(chartData, yearTitle, cancerTitle, chartId) {
     const tableData = chartData?.diagnosisClassificationData || {};
-    const total = tableData.total_count || 0;
-    const calcPct = value => total > 0 ? (Number(value || 0) / total * 100).toFixed(1) + '%' : '0.0%';
-    let rows = '';
-
-    diagnosisClassificationMappings().forEach(cls => {
-      const clsTotal = Number(tableData[cls.totalKey] || 0);
-      rows += `<tr class="table-light" style="border-top: 2px solid #6c757d;"><td style="font-size: 1.1em; font-weight: 900;">${cls.title}</td><td class="text-center fw-bold">${clsTotal}</td><td class="text-center fw-bold">${calcPct(clsTotal)}</td></tr>`;
-      cls.subClasses.forEach(sub => {
-        const count = Number(tableData[sub.key] || 0);
-        rows += `<tr><td class="ps-4">${sub.label}</td><td class="text-end">${count}</td><td class="text-end">${calcPct(count)}</td></tr>`;
-      });
+    // 與年報共用同一份清單/結構與規則：數值為 0 的列（含 class 群組）一律不顯示（各期各自判斷）。
+    const rows = window.AnnualReportRenderer.buildClassificationTableBody(tableData, {
+      en: isEnglish(),
+      totalLabel: t('total'),
+      isVisible: key => Number(tableData[key] || 0) > 0
     });
-
-    rows += `<tr class="table-secondary fw-bold" style="font-weight: bold; border-top: 2px solid #6c757d;"><td class="text-center">${t('total')}</td><td class="text-center">${total}</td><td class="text-center">${total > 0 ? '100.0%' : '0.0%'}</td></tr>`;
 
     const cancer = reportCancerTitle(cancerTitle);
 
