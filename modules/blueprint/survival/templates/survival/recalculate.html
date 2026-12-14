@@ -28,7 +28,7 @@
     </div>
   </header>
 
-  <form class="recalc-upload-card" method="post" enctype="multipart/form-data">
+  <form id="recalc-upload-form" class="recalc-upload-card" method="post" enctype="multipart/form-data">
     <div class="recalc-upload-card__head">
       <i class="bi bi-file-earmark-spreadsheet"></i>
       <div>
@@ -53,7 +53,9 @@
             name="end_year" class="form-select" required></select></div>
       </div>
       <p id="recalc-file-status" role="status"></p>
-      <button class="recalc-submit-btn" type="submit" disabled><i class="bi bi-arrow-repeat"></i> 重算並核對</button>
+      <div class="recalc-action-row">
+        <button class="recalc-submit-btn" type="submit" disabled><i class="bi bi-arrow-repeat"></i> 重算並核對</button>
+      </div>
     </div>
     {% if error %}<p class="recalc-error" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ error }}</p>{%
     endif %}
