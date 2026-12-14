@@ -552,11 +552,15 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                                             merged_cells.add((data['main_r'] + mr, data['main_c'] + mc))
                                     
                             # Write text and apply styles to the main cells
+                            # Table.cell() rebuilds the whole cell grid on every call.
+                            # Build it once after merges so merged coordinates retain
+                            # the same mapping without repeatedly traversing the XML.
+                            table_cells = w_table._cells
                             written = set()
                             for (r, c), data in grid.items():
                                 mr, mc = data['main_r'], data['main_c']
                                 if (mr, mc) not in written:
-                                    w_cell = w_table.cell(mr, mc)
+                                    w_cell = table_cells[mr * max_cols + mc]
                                     w_cell.text = data['text']
                                     for paragraph in w_cell.paragraphs:
                                         paragraph.alignment = data['alignment']
