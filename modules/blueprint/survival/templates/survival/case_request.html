@@ -1,0 +1,434 @@
+{% extends "base.html" %}
+
+{% block title %}存活率個案申請{% endblock %}
+{% block page_title %}存活率模組{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/survival/survival.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="survival-module case-request-page" aria-labelledby="caseRequestHeading">
+  <div class="page-head survival-page-head powerpoint-page-head">
+    <div>
+      <h1 id="caseRequestHeading">存活率個案申請</h1>
+      {% if can_submit_case_request %}
+      <p>填寫存活率個案申請條件，送出後可在歷史申請資料查看紀錄。</p>
+      {% else %}
+      <p>查看個案申請紀錄，產製個案清單後回饋給申請者。</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if can_manage_case_datasets %}
+  <section id="caseDatasetSource" class="case-dataset-source" aria-labelledby="caseDatasetSourceHeading"
+    data-case-request-manager-panel {% if can_submit_case_request %}hidden{% endif %}
+    data-candidate-url="{{ url_for('survival_report.create_case_dataset_candidate') }}"
+    data-save-url="{{ url_for('survival_report.create_case_dataset') }}"
+    data-activate-url-template="{{ url_for('survival_report.activate_case_dataset', dataset_id='__DATASET_ID__') }}"
+    data-delete-url-template="{{ url_for('survival_report.delete_case_dataset', dataset_id='__DATASET_ID__') }}">
+    <div class="case-dataset-source__heading">
+      <div>
+        <h2 id="caseDatasetSourceHeading">申請資料來源</h2>
+        <p>選擇申請時要使用的個案清單檔案。</p>
+      </div>
+      {% if active_dataset %}
+      <span class="case-dataset-source__version" title="{{ active_dataset.original_file_name or '' }}">目前使用中：{{ active_dataset.original_file_name or '未命名檔案' }}</span>
+      {% else %}
+      <span class="case-request-state-badge is-unavailable">尚未設定</span>
+      {% endif %}
+    </div>
+
+    <div class="case-dataset-source__versions">
+      <div class="case-request-table-wrap case-dataset-source__table-wrap">
+        <table class="case-request-table case-dataset-source__table">
+          <colgroup>
+            <col style="width: 24%">
+            <col style="width: 27%">
+            <col style="width: 11%">
+            <col style="width: 10%">
+            <col style="width: 14%">
+            <col style="width: 14%">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>檔名</th>
+              <th>醫院名稱</th>
+              <th>診斷年度</th>
+              <th>納入筆數</th>
+              <th>上傳時間</th>
+              <th>使用狀態</th>
+            </tr>
+          </thead>
+          <tbody id="caseDatasetVersionRows">
+            {% for item in dataset_versions %}
+            <tr data-dataset-id="{{ item.dataset_id }}" class="{{ 'is-active' if item.is_active else '' }}">
+              <td>
+                <span class="case-dataset-source__filename" title="{{ item.original_file_name or '' }}">{{ item.original_file_name or '未命名檔案' }}</span>
+              </td>
+              <td>{{ item.hospital_name or '未提供' }}</td>
+              <td>{{ item.diagnosis_start_year }}–{{ item.diagnosis_end_year }}</td>
+              <td>{{ item.included_row_count }}</td>
+              <td>{{ (item.created_at | string)[:16] if item.created_at else '—' }}</td>
+              <td>
+                {% if item.is_active %}
+                <span class="case-dataset-source__current-label">目前使用</span>
+                {% else %}
+                <button type="button" class="btn btn-outline-secondary btn-sm case-dataset-activate-btn"
+                  data-dataset-id="{{ item.dataset_id }}" data-file-name="{{ item.original_file_name or '' }}">設為使用中</button>
+                <button type="button" class="btn btn-outline-danger btn-sm ms-2 case-dataset-delete-btn"
+                  data-dataset-id="{{ item.dataset_id }}" data-file-name="{{ item.original_file_name or '' }}">刪除</button>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td class="case-request-empty" colspan="6">
+                <strong>尚未建立資料來源</strong>
+                <span>請先上傳個案清單並設為使用中。</span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <details class="case-dataset-source__update" {% if not active_dataset %}open{% endif %}>
+      <summary>
+        <span><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 上傳新個案清單</span>
+        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+      </summary>
+      <div class="case-dataset-source__update-body">
+        <div class="case-dataset-source__upload">
+          <div class="case-dataset-source__upload-heading">
+            <label for="caseDatasetFile">選擇存活率個案清單</label>
+            <small>支援 .xlsx，上傳後可在上方清單做切換。</small>
+          </div>
+          <input id="caseDatasetFile" class="form-control" type="file" accept=".xlsx">
+        </div>
+        <input id="caseDatasetCandidateId" type="hidden" value="">
+        <div id="caseDatasetCandidateSummary" class="case-dataset-source__candidate" hidden>
+          <span><strong>醫院名稱</strong><span data-candidate-hospital></span></span>
+          <span><strong>診斷年度</strong><span data-candidate-years></span></span>
+          <span><strong>納入筆數</strong><span data-candidate-count></span></span>
+          <span><strong>特定死因</strong><span data-candidate-css></span></span>
+        </div>
+        <div class="case-dataset-source__actions">
+          <p id="caseDatasetStatus" role="status" aria-live="polite"></p>
+          <button id="caseDatasetSaveButton" class="btn btn-primary" type="button" disabled>
+            上傳並設為使用中
+          </button>
+        </div>
+      </div>
+    </details>
+  </section>
+  {% endif %}
+
+  <div class="case-request-tabs" role="tablist" aria-label="存活率個案申請功能">
+    {% if can_submit_case_request %}
+    <button class="case-request-tab is-active" type="button" role="tab"
+      id="caseRequestNewTab" aria-controls="caseRequestNewPanel" aria-selected="true"
+      data-case-request-tab="new">
+      <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>
+      新增申請
+    </button>
+    {% endif %}
+    <button class="case-request-tab{{ '' if can_submit_case_request else ' is-active' }}" type="button" role="tab"
+      id="caseRequestHistoryTab" aria-controls="caseRequestHistoryPanel" aria-selected="{{ 'false' if can_submit_case_request else 'true' }}"
+      data-case-request-tab="history">
+      <i class="bi bi-clock-history" aria-hidden="true"></i>
+      歷史申請資料
+    </button>
+  </div>
+
+  {% if can_submit_case_request %}
+  <div id="caseRequestNewPanel" class="case-request-panel" role="tabpanel"
+    aria-labelledby="caseRequestNewTab" data-case-request-panel="new">
+    <form id="caseRequestForm" class="case-request-form" novalidate
+      data-submit-url="{{ url_for('survival_report.create_case_request') }}"
+      data-site-data-url="{{ url_for('survival_report.case_request_site_data') }}"
+      data-history-url="{{ url_for('survival_report.list_case_requests') }}">
+      <section class="case-request-card" aria-labelledby="requestInfoHeading">
+        <div class="case-request-card__heading">
+          <div>
+            <span class="case-request-section-number">1</span>
+            <h2 id="requestInfoHeading">申請資訊</h2>
+            <span class="case-request-required-note"><span aria-hidden="true">*</span> 為必填欄位</span>
+          </div>
+        </div>
+
+        <div class="case-request-card__body case-request-grid">
+          <div class="case-request-field">
+            <label for="requestNumber">申請序號</label>
+            <input id="requestNumber" class="form-control" type="text" value="送出後自動產生" disabled>
+          </div>
+          <div class="case-request-field">
+            <label for="applicantName">填單人員</label>
+            <input id="applicantName" name="applicant_name" class="form-control" type="text"
+              value="{{ applicant_name }}" disabled>
+          </div>
+          <div class="case-request-field">
+            <label class="case-request-label-with-hint" for="applicantEmail">
+              申請人電子信箱 <span class="required-mark" aria-hidden="true">*</span>
+              <span class="case-request-label-hint">預設帶入登入帳號信箱，仍可手動修改。</span>
+            </label>
+            <input id="applicantEmail" name="applicant_email" class="form-control" type="email"
+              value="{{ applicant_email }}" placeholder="name@ylh.gov.tw" required>
+          </div>
+          <div class="case-request-field">
+            <label for="applicationDate">填單日期 <span class="required-mark" aria-hidden="true">*</span></label>
+            <input id="applicationDate" name="application_date" class="form-control" type="date"
+              value="{{ application_date }}" required>
+          </div>
+          <div class="case-request-field">
+            <label for="meetingDate">團隊會議日期</label>
+            <input id="meetingDate" name="meeting_date" class="form-control" type="date">
+          </div>
+        </div>
+      </section>
+
+      <section class="case-request-card" aria-labelledby="filterHeading">
+        <div class="case-request-card__heading">
+          <div>
+            <span class="case-request-section-number">2</span>
+            <h2 id="filterHeading">個案篩選條件</h2>
+            <span class="case-request-required-note"><span aria-hidden="true">*</span> 為必填欄位</span>
+          </div>
+        </div>
+
+        <div class="case-request-card__body case-request-filter-layout">
+          <div class="case-request-field">
+            <label for="primarySite">原發部位 <span class="required-mark" aria-hidden="true">*</span></label>
+            <select id="primarySite" name="primary_site" class="form-select" required>
+              <option value="">請選擇原發部位</option>
+              {% for option in site_options %}
+              <option value="{{ option.value }}">{{ option.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="case-request-field">
+            <label class="case-request-label-with-hint" id="secondarySiteLabel">
+              癌症原發部位(次分類)
+              <span class="case-request-label-hint" id="secondarySiteHint">可複選</span>
+            </label>
+            <details id="secondarySiteDropdown" class="case-request-multiselect is-disabled">
+              <summary class="case-request-multiselect__trigger" aria-labelledby="secondarySiteLabel" tabindex="-1" aria-disabled="true">
+                <span id="secondarySiteSummary">請先選擇原發部位</span>
+              </summary>
+              <div class="case-request-multiselect__menu" data-secondary-site-options
+                data-empty-message="請先選擇原發部位"></div>
+            </details>
+          </div>
+          <fieldset class="case-request-field case-request-field--year">
+            <legend class="case-request-label-with-hint">
+              診斷年度區間 <span class="required-mark" aria-hidden="true">*</span>
+              {% if not year_options %}
+              <span class="case-request-state-badge is-unknown">尚未取得可用年度</span>
+              {% endif %}
+            </legend>
+            <div class="case-request-year-range">
+              <select id="diagnosisYearStart" name="diagnosis_year_start" class="form-select" aria-label="診斷年度起"
+                {% if not year_options %}disabled{% endif %} required>
+                <option value="">{% if year_options %}起始年度{% else %}無可用年度{% endif %}</option>
+                {% for year in year_options %}
+                <option value="{{ year }}">民國 {{ year }} 年</option>
+                {% endfor %}
+              </select>
+              <span class="case-request-year-separator" aria-hidden="true">至</span>
+              <select id="diagnosisYearEnd" name="diagnosis_year_end" class="form-select" aria-label="診斷年度迄"
+                {% if not year_options %}disabled{% endif %} required>
+                <option value="">{% if year_options %}結束年度{% else %}無可用年度{% endif %}</option>
+                {% for year in year_options %}
+                <option value="{{ year }}">民國 {{ year }} 年</option>
+                {% endfor %}
+              </select>
+            </div>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="case-request-card" aria-labelledby="stageHeading">
+        <div class="case-request-card__heading">
+          <div>
+            <span class="case-request-section-number">3</span>
+            <h2 id="stageHeading">分期條件</h2>
+          </div>
+        </div>
+
+        <div class="case-request-card__body">
+          <div class="case-request-stage-layout">
+            <fieldset class="case-request-field">
+              <legend>分期類型</legend>
+              <div class="case-request-choice-row">
+                <label class="case-request-choice">
+                  <input type="radio" name="stage_type" value="ajcc" checked>
+                  <span>AJCC 分期</span>
+                </label>
+                <label class="case-request-choice">
+                  <input id="otherStageTypeRadio" type="radio" name="stage_type" value="other">
+                  <span>其他分期</span>
+                </label>
+              </div>
+            </fieldset>
+            <div class="case-request-field case-request-field--wide">
+              <label class="case-request-label-with-hint" id="stageValuesLabel">
+                <span id="stageValuesTitle">AJCC 分期</span>
+                <span class="case-request-label-hint">可複選</span>
+              </label>
+              <details id="stageDropdown" class="case-request-multiselect">
+                <summary class="case-request-multiselect__trigger" aria-labelledby="stageValuesLabel">
+                  <span id="stageSummary">請選擇分期</span>
+                </summary>
+                <div class="case-request-multiselect__menu" data-stage-options
+                  data-empty-message="請先選擇分期類型"></div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="case-request-card" aria-labelledby="scopeHeading">
+        <div class="case-request-card__heading">
+          <div>
+            <span class="case-request-section-number">4</span>
+            <h2 id="scopeHeading">統計條件</h2>
+            <span class="case-request-required-note">請至少選擇一項死亡原因定義</span>
+          </div>
+        </div>
+
+        <div class="case-request-card__body case-request-check-list">
+          <label class="case-request-check">
+            <input type="checkbox" name="death_definitions" value="all_cause">
+            <span class="case-request-check__text">
+              <span class="case-request-check__label">全死因</span>
+              <small class="case-request-check__desc">依全死因死亡狀態篩選個案</small>
+            </span>
+          </label>
+          <label class="case-request-check {% if status_css_state != 'available' %}is-disabled{% endif %}" for="specificCause">
+            <input id="specificCause" type="checkbox" name="death_definitions" value="cause_specific"
+              {% if status_css_state != 'available' %}disabled{% endif %}>
+            <span class="case-request-check__text">
+              <span class="case-request-check__label">
+                特定死因
+                {% if status_css_state == 'unknown' %}
+                  <span class="case-request-state-badge is-unknown">尚未確認資料欄位</span>
+                {% elif status_css_state == 'missing' %}
+                  <span class="case-request-state-badge is-unavailable">匯入資料未提供所需欄位</span>
+                {% else %}
+                  <span class="case-request-state-badge is-available">可使用</span>
+                {% endif %}
+              </span>
+              <small class="case-request-check__desc">依特定死因死亡狀態篩選個案</small>
+            </span>
+          </label>
+          <label class="case-request-check">
+            <input type="checkbox" name="death_definitions" value="censored">
+            <span class="case-request-check__text">
+              <span class="case-request-check__label">須包含生存個案</span>
+              <small class="case-request-check__desc">勾選後一併納入追蹤中的個案</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <div class="case-request-actions">
+        <span>
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
+          <span id="caseRequestActionHint">送出後會建立申請紀錄，並可在歷史申請資料查看。</span>
+        </span>
+        <div>
+          <button id="caseRequestResetButton" class="btn btn-outline-secondary" type="reset">清除內容</button>
+          <button id="caseRequestSubmitButton" class="btn btn-primary" type="submit">確認並送出申請</button>
+        </div>
+      </div>
+      <div id="caseRequestValidationMessage" class="case-request-validation-message"
+        role="status" aria-live="polite" hidden></div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div id="caseRequestHistoryPanel" class="case-request-panel" role="tabpanel"
+    aria-labelledby="caseRequestHistoryTab" data-case-request-panel="history" {% if can_submit_case_request %}hidden{% endif %}
+    data-history-url="{{ url_for('survival_report.list_case_requests') }}"
+    data-can-generate="{{ '1' if can_manage_case_datasets else '0' }}"
+    data-generate-url-template="{{ url_for('survival_report.generate_case_request_file', request_id='__REQUEST_ID__') }}"
+    data-feedback-url-template="{{ url_for('survival_report.feedback_case_request', request_id='__REQUEST_ID__') }}"
+    data-download-url-template="{{ url_for('survival_report.download_case_request_file', request_id='__REQUEST_ID__', file_id='__FILE_ID__') }}">
+    <section class="case-request-card" aria-labelledby="requestHistoryHeading">
+      <div class="case-request-card__heading">
+        <div>
+          <span class="case-request-section-number"><i class="bi bi-list-ul" aria-hidden="true"></i></span>
+          <h2 id="requestHistoryHeading">歷史申請資料</h2>
+        </div>
+        <button id="caseRequestHistoryRefresh" class="btn btn-outline-secondary btn-sm" type="button">重新整理</button>
+      </div>
+      <div class="case-request-table-wrap">
+        <table class="case-request-table case-request-history-table">
+          <thead>
+            <tr>
+              <th>序號</th>
+              <th>填單人員</th>
+              <th>填單日期</th>
+              <th>團隊會議日期</th>
+              <th>癌症原發部位</th>
+              <th>癌症原發部位(次分類)</th>
+              <th>個案診斷起迄年度</th>
+              <th>AJCC分期</th>
+              <th>其他分期(BCLC、FIGO)</th>
+              <th>全死因</th>
+              <th>特定死因</th>
+              <th>須包含生存個案</th>
+              <th>資料回饋日期</th>
+              <th>狀態</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="caseRequestHistoryBody">
+            <tr>
+              <td class="case-request-empty" colspan="15">
+                <strong>尚無申請紀錄</strong>
+                <span>送出申請後會顯示在這裡。</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  {% if can_manage_case_datasets %}
+  <section class="case-request-card" aria-labelledby="notifySettingsHeading"
+    data-case-request-manager-panel {% if can_submit_case_request %}hidden{% endif %}>
+    <div class="case-request-card__heading">
+      <div>
+        <span class="case-request-section-number"><i class="bi bi-lock-fill" aria-hidden="true"></i></span>
+        <h2 id="notifySettingsHeading">通知信箱設定</h2>
+      </div>
+    </div>
+    <div class="case-request-card__body">
+      <div class="d-flex align-items-baseline gap-2 mb-4">
+        <span class="fw-bold">目前的收件信箱</span>
+        <strong>{{ notify_recipient_address }}</strong>
+      </div>
+      <form method="post" action="{{ url_for('member.save_notification_settings') }}">
+        <div class="mb-3">
+          <label for="notifyEmail" class="form-label">修改通知收件信箱</label>
+          <input id="notifyEmail" name="notify_email" type="email" class="form-control case-request-notify-email"
+            value="{{ notify_recipient_db_value or notify_recipient_address }}" maxlength="254" required>
+          <div class="form-text">儲存後立即生效，之後新的個案申請通知信將寄至此信箱。</div>
+        </div>
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-save me-1"></i> 儲存設定
+        </button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="application/json" id="caseRequestSiteOptionsData">{{ site_options | tojson }}</script>
+<script src="{{ url_for('static', filename='js/survival/survival_case_request.js') }}"></script>
+{% endblock %}

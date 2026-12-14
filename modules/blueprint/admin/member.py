@@ -2,11 +2,12 @@ import datetime
 import json
 import logging
 import os
+import re
 import shutil
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from modules.services.db import get_conn
 from modules.services.audit import write_audit_log
-from modules.services.auth import login_required, admin_required, password_acceptable, PASSWORD_POLICY_MESSAGE
+from modules.services.auth import login_required, admin_required, position_required, password_acceptable, PASSWORD_POLICY_MESSAGE
 from werkzeug.security import generate_password_hash
 
 member_bp = Blueprint('member', __name__, template_folder='templates')
@@ -162,3 +163,38 @@ def admin_delete_user(user_id):
     write_audit_log("member_member_delete", {"target_user_id": user_id})
     flash("使用者及其所有資料已成功刪除", "success")
     return redirect(url_for("member.member"))
+
+
+_EMAIL_PATTERN = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+
+
+@member_bp.route("/member/notification-settings")
+@login_required
+@position_required("Ctr", "Admin", error_message="權限不足，只有癌登師或管理員可以維護通知信箱。")
+def notification_settings():
+    # The settings form now lives on the survival case-request page
+    # (below the history list); keep this route as a redirect for any
+    # existing bookmarks.
+    return redirect(url_for("survival_report.case_request"))
+
+
+@member_bp.route("/member/notification-settings", methods=["POST"])
+@login_required
+@position_required("Ctr", "Admin", error_message="權限不足，只有癌登師或管理員可以維護通知信箱。")
+def save_notification_settings():
+    from modules.blueprint.survival.case_notifications import NOTIFY_SETTING_KEY
+    from modules.services.email_settings import set_app_setting
+
+    email = request.form.get("notify_email", "").strip()
+    if len(email) > 254 or not _EMAIL_PATTERN.fullmatch(email):
+        flash("通知信箱格式不正確，請重新輸入。", "danger")
+        return redirect(url_for("survival_report.case_request"))
+    try:
+        set_app_setting(NOTIFY_SETTING_KEY, email, updated_by=session.get("id"))
+    except Exception:
+        logging.exception("Unable to save notification recipient setting")
+        flash("通知信箱儲存失敗，請稍後再試。", "danger")
+        return redirect(url_for("survival_report.case_request"))
+    write_audit_log("member_notification_recipient_update", {"recipient": email})
+    flash(f"通知信箱已更新：{email}", "success")
+    return redirect(url_for("survival_report.case_request"))

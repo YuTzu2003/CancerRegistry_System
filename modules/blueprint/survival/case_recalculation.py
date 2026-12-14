@@ -105,6 +105,42 @@ _SUBGROUPS = {
     },
 }
 
+_SUBGROUP_DISPLAY_NAMES = {
+    "Colon and Rectum": {
+        "Colon": "Colon（結腸癌）",
+        "Rectum": "Rectum（直腸癌）",
+    },
+    "Lung": {
+        "NSCLC_adeno": "NSCLC_adeno（非小細胞癌－腺癌）",
+        "NSCLC_SCC": "NSCLC_SCC（非小細胞癌－鱗狀細胞癌）",
+        "NSCLC_others": "NSCLC_others（非小細胞癌－其他）",
+        "SCLC": "SCLC（小細胞癌）",
+    },
+    "Oropharynx": {
+        "p16-": "p16-",
+        "p16+": "p16+",
+    },
+}
+
+
+def case_request_site_options():
+    """Return request-form choices backed by the existing pri_site mappings."""
+    options = []
+    for site_value, (site_label, _) in WEIGHTS.items():
+        subtype_labels = _SUBGROUP_DISPLAY_NAMES.get(site_value, {})
+        subtypes = [
+            {"value": subtype_value, "label": subtype_labels.get(subtype_value, subtype_value)}
+            for subtype_value in _SUBGROUPS.get(site_value, {})
+        ]
+        options.append(
+            {
+                "value": site_value,
+                "label": site_label.removesuffix("-all"),
+                "subtypes": subtypes,
+            }
+        )
+    return options
+
 
 def _hospital_id(value):
     return str(value or "").strip().lstrip("0")
