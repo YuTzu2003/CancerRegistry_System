@@ -634,7 +634,9 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                         if part_idx > 0:
                             doc.add_page_break()
                         doc.add_paragraph()
-                        doc.add_picture(io.BytesIO(image_part), width=Inches(9.0))
+                        image_paragraph = doc.add_paragraph()
+                        image_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                        image_paragraph.add_run().add_picture(io.BytesIO(image_part), width=Inches(9.0))
 
                 chart_caption_node = sec.find('div', class_='stage-export-chart-caption')
                 if chart_caption_node and not indicator_word_image:
