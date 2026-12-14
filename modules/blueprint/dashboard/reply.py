@@ -3,40 +3,71 @@ import json
 import logging
 from modules.services.llm_service import request_llm_chat
 from modules.services.db import get_conn
+from modules.blueprint.dashboard.annual_narrative import _CLASS_DETAILS, build_annual_narrative
 
 STYLE_PROMPTS = {
     "balanced": """
-            Use a calm, neutral, and objective medical-statistical reporting style.
-            Clearly describe the main trends, population distribution characteristics,
-            and important differences shown in the chart. Where supported by the data,
-            identify differences by year, sex, age, or stage. Avoid over-interpretation
-            and causal claims that cannot be supported by the data. Use natural,
-            professional language suitable for internal medical data analysis and reporting.
+            Use a calm, neutral, and objective style for a general reader.
+            Write one natural paragraph, normally two to three sentences: introduce the
+            table's population or scope, then explain two or three meaningful findings
+            or comparisons supported by its data. Select highlights rather than listing
+            every row. Use natural professional language without causal speculation.
             """,
 
     "formal": """
             Use a formal cancer registry annual-report style.
             The writing must be rigorous, objective, and precise, and suitable for direct
             inclusion in a cancer registry annual report or formal medical report.
-            Prioritize the reporting year, case count, principal distribution, and key
-            comparisons. When supported by the chart, describe differences from national
-            data, the previous year, or other population groups. Use formal medical,
-            epidemiological, and statistical terminology. Avoid conversational language,
-            subjective commentary, exaggerated conclusions, and speculation about causes.
-            Structure the narrative by first summarizing the overall findings, then covering
-            relevant age, sex, stage, histology, or treatment distributions.
+            Write a more complete, structured paragraph, normally three to five sentences.
+            First state the reporting period and table population; when the supplied table
+            includes analyzable, excluded and included counts, distinguish them explicitly.
+            Then present the principal distribution and relevant comparisons, with counts,
+            percentages and their denominators when provided. Use formal, precise wording,
+            without repeating every row, adding outside comparisons or inferring causes.
             """,
 
     "concise": """
             Use a concise and direct medical summary style.
-            Retain only the most important statistical trends, population characteristics,
-            and practical significance shown in the chart. Avoid repeated values,
-            background exposition, and secondary details. Keep sentences short and clear
-            while maintaining a professional and objective tone.
+            Write one or two short sentences. State the included table population and the
+            most important finding only; retain all groups tied for that finding. If the
+            table supplies exclusion counts, do not call the included count the total
+            analyzable population. Omit secondary findings, background, speculation and
+            generic closing remarks. Keep professional and objective wording.
             """
 }
 
 INSIGHT_LANGUAGES = ("zh-TW", "en")
+
+# Synonym bags for overall superlative claims.  Each alternation lists the
+# wordings the regex detector treats as equivalent to 最高/最低; keep in sync
+# across languages so zh and en checks run symmetrically.
+_HIGHEST_ZH = (r'最多|最高|最大|最常見|最普遍|最普及|居首|居冠|佔大宗|占大宗|'
+               r'佔首位|占首位|佔多數|占多數|佔比最高|占比最高|人數最眾|'
+               r'數量最多|為主|位居第一|排名第一')
+_HIGHEST_EN = (r'most\s+common|most\s+frequent|most\s+prevalent|predominant|'
+               r'the\s+largest|the\s+highest|the\s+most|'
+               r'accounts?\s+for\s+the\s+majority|leading|ranks?\s+first|'
+               r'the\s+greatest|highest\s+number|highest\s+count')
+_LOWEST_ZH = (r'最少|最低|最小|最罕見|最少見|最不常見|居末|佔比最低|占比最低|'
+              r'人數最少|數量最少|最稀少')
+_LOWEST_EN = (r'least\s+common|least\s+frequent|the\s+smallest|the\s+lowest|'
+              r'the\s+fewest|the\s+least|rarest|the\s+rarest|'
+              r'lowest\s+number|lowest\s+count')
+
+# Roman-numeral stage labels also appear as "第四期", "四期" and "Stage IV".
+_ROMAN_STAGE_ZH = {'0': '零', 'I': '一', 'II': '二', 'III': '三', 'IV': '四'}
+
+
+def _stage_pattern(label):
+    """Match a stage label plus its Chinese and English wording variants."""
+    text = str(label).strip()
+    aliases = [rf'(?<![A-Za-z0-9]){re.escape(text)}(?![A-Za-z0-9])\s*期?']
+    upper = text.upper()
+    if upper in _ROMAN_STAGE_ZH:
+        zh = _ROMAN_STAGE_ZH[upper]
+        aliases.append(rf'第?{zh}期')
+        aliases.append(rf'Stage\s+{re.escape(upper)}(?![A-Za-z0-9])')
+    return '(?:' + '|'.join(aliases) + ')'
 
 
 def _clean_insight_text(value):
@@ -133,6 +164,177 @@ def _dump_chart_data(value):
     return json.dumps(_expand_parallel_arrays(value), ensure_ascii=False)
 
 
+def _mentions_overall_maximum(text, label_pattern, tokens=None):
+    """Recognize simple overall maximum claims, excluding subgroup comparisons."""
+    tokens = tokens or _HIGHEST_ZH
+    for sentence in re.split(r'[。！？；;，,.\n]', text):
+        if re.search(r'男性|女性|男生|女生|該性別|各性別|male|female|men|women', sentence, re.I):
+            continue
+        if re.search(rf'(?:{label_pattern}).{{0,24}}(?:{tokens})', sentence, re.I) or re.search(
+            rf'(?:{tokens}).{{0,24}}(?:{label_pattern})', sentence, re.I
+        ):
+            return True
+    return False
+
+
+def _mentions_overall_minimum(text, label_pattern, tokens=None):
+    """Recognize simple overall minimum claims, excluding subgroup comparisons."""
+    tokens = tokens or _LOWEST_ZH
+    for sentence in re.split(r'[。！？；;，,.\n]', text):
+        if re.search(r'男性|女性|男生|女生|該性別|各性別|male|female|men|women', sentence, re.I):
+            continue
+        if re.search(rf'(?:{label_pattern}).{{0,24}}(?:{tokens})', sentence, re.I) or re.search(
+            rf'(?:{tokens}).{{0,24}}(?:{label_pattern})', sentence, re.I
+        ):
+            return True
+    return False
+
+
+def _annual_narrative_conflicts(insights, summary):
+    """Catch explicit, unambiguous high-risk claims; not a full semantic audit."""
+    if not isinstance(summary, dict):
+        return []
+    zh, en = insights.get('zh-TW', ''), insights.get('en', '')
+    errors = []
+    if re.search(r'發生率|发病率|發病率|incidence rate|statistically significant|no significant|顯著|显著', zh + ' ' + en, re.I):
+        errors.append('unsupported incidence or statistical significance')
+    if summary.get('summary_type') == 'stage_distribution':
+        unknown = summary.get('excluded_unknown') or 0
+        not_applicable = summary.get('excluded_not_applicable') or 0
+        if re.search(r'(?:占|佔).{0,4}(?:該|各自|各)(?:性別|年齡(?:組|層)?|分期|期別).{0,20}(?:%|％|百分之)', zh):
+            errors.append('unsupported subgroup percentage denominator')
+        if unknown and re.search(r'(?:沒有|沒有任何|無|未有|未發生).{0,15}(?:未知|不明)|(?:未知|不明).{0,10}(?:皆為|為|共)?\s*0\s*(?:例|人)', zh):
+            errors.append('unknown-stage exclusion contradiction')
+        if not_applicable and re.search(r'(?:沒有|沒有任何|無|未有).{0,12}不適用|不適用.{0,8}(?:為|共)?\s*0\s*(?:例|人)', zh):
+            errors.append('not-applicable exclusion contradiction')
+        minimum = summary.get('minimum_nonzero_stages') or []
+        totals = summary.get('column_totals') or {}
+        maximum = max(totals.values()) if totals else None
+        minimum_count = min((item['count'] for item in minimum), default=None)
+        for label, value in totals.items():
+            stage_pattern = _stage_pattern(label)
+            if minimum_count is not None and value > minimum_count:
+                if _mentions_overall_minimum(zh, stage_pattern, _LOWEST_ZH):
+                    errors.append('incorrect minimum stage')
+                if _mentions_overall_minimum(en, stage_pattern, _LOWEST_EN):
+                    errors.append('incorrect minimum stage')
+            if maximum is not None and value < maximum:
+                if _mentions_overall_maximum(zh, stage_pattern, _HIGHEST_ZH):
+                    errors.append('incorrect maximum stage')
+                if _mentions_overall_maximum(en, stage_pattern, _HIGHEST_EN):
+                    errors.append('incorrect maximum stage')
+    if summary.get('summary_type') == 'median_age':
+        if re.search(r'(?:整體|整體的|全體|全部|總體|总体|overall|combined|all patients).{0,30}(?:中位數|中位年龄|median)', zh + ' ' + en, re.I):
+            errors.append('overall median is not displayed in the table')
+        for gender, key in (('男性', 'male_count'), ('女性', 'female_count')):
+            if summary.get(key) == 0 and re.search(rf'{gender}.{{0,12}}中位數.{{0,8}}(?:為|是)\s*0\s*歲', zh):
+                errors.append('median claimed as zero without cases')
+    if summary.get('summary_type') == 'gender_age_distribution':
+        groups = summary.get('age_groups', [])
+        maximum = max((group.get('total_count', 0) for group in groups), default=None)
+        for group in groups:
+            label = str(group.get('label', ''))
+            match = re.fullmatch(r'\s*(\d+)\s*[-～~–]\s*(\d+)\s*歲?\s*', label)
+            if not match:
+                continue
+            first, last = map(re.escape, match.groups())
+            age_pattern_zh = rf'(?<!\d){first}\s*[-～~–至]\s*{last}\s*歲(?:年齡)?(?:組|層)?'
+            age_pattern_en = rf'(?<!\d){first}\s*[-–]\s*{last}'
+            if maximum is not None and group.get('total_count', 0) < maximum:
+                if _mentions_overall_maximum(zh, age_pattern_zh, _HIGHEST_ZH):
+                    errors.append('incorrect maximum age group')
+                if _mentions_overall_maximum(en, age_pattern_en, _HIGHEST_EN):
+                    errors.append('incorrect maximum age group')
+            pattern = rf'(?<!\d){first}\s*[-～~–至]\s*{last}\s*歲(?:年齡)?(?:組|層)?\s*(?:有|為|共|：|:)\s*(\d+)\s*(?:例|人)'
+            for stated in re.findall(pattern, zh):
+                if int(stated) != group.get('total_count'):
+                    errors.append('age-group count mismatch')
+    if summary.get('summary_type') == 'histology_distribution':
+        rows = summary.get('rows') or []
+        counts = []
+        for row in rows:
+            try:
+                counts.append(int(row.get('count') or 0))
+            except (TypeError, ValueError):
+                counts.append(0)
+        maximum = max(counts) if counts else None
+        if maximum is not None and maximum > 0:
+            for row, count in zip(rows, counts):
+                if count == maximum:
+                    continue
+                label = str(row.get('label', '')).strip()
+                if not label:
+                    continue
+                label_pattern = rf'(?<![A-Za-z0-9一-鿿]){re.escape(label)}(?![A-Za-z0-9])'
+                if _mentions_overall_maximum(zh, label_pattern, _HIGHEST_ZH):
+                    errors.append('incorrect maximum histology')
+                if _mentions_overall_maximum(en, label_pattern, _HIGHEST_EN):
+                    errors.append('incorrect maximum histology')
+    return errors
+
+
+def _annual_safe_fallback(summary, style='balanced'):
+    """Provide a concise bilingual report using program-supplied counts only.
+
+    balanced returns the baseline wording the test-suite pins to; concise and
+    formal rephrase that same data without inventing new numbers.
+    """
+    kind = summary.get('summary_type')
+    if kind == 'stage_distribution':
+        total = int(summary.get('included_count') or 0)
+        unknown = int(summary.get('excluded_unknown') or 0)
+        not_applicable = int(summary.get('excluded_not_applicable') or 0)
+        stages = summary.get('column_totals') or {}
+        sorted_stages = sorted(stages.items(), key=lambda kv: -int(kv[1] or 0))
+        zh_rows = '、'.join(f'{label}：{count}例' for label, count in stages.items())
+        en_rows = '; '.join(f'{label}: {count}' for label, count in stages.items())
+        if style == 'concise' and sorted_stages:
+            top_label, top_count = sorted_stages[0]
+            top_label_count = int(top_count or 0)
+            tied = [kv for kv in sorted_stages if int(kv[1] or 0) == top_label_count]
+            tied_zh = '、'.join(f'{label} {count}例' for label, count in tied)
+            tied_en = '; '.join(f'{label}: {count}' for label, count in tied)
+            return {'zh-TW': f'重點摘要：納入期別統計 {total} 例；人數最多：{tied_zh}。',
+                    'en': f'Summary: {total} cases were included; highest: {tied_en}.'}
+        if style == 'formal':
+            return {'zh-TW': f'依本表資料統計：納入期別統計 {total} 例；分期不明 {unknown} 例，分期不適用 {not_applicable} 例。各期人數：{zh_rows}。',
+                    'en': f'According to the displayed table: {total} cases were included in the stage distribution; {unknown} had unknown stage and {not_applicable} had non-applicable stage. Counts by stage: {en_rows}.'}
+        return {'zh-TW': f'納入期別統計 {total} 例；分期不明 {unknown} 例，分期不適用 {not_applicable} 例。各期人數：{zh_rows}。',
+                'en': f'{total} cases were included in the stage distribution; {unknown} had unknown stage and {not_applicable} had non-applicable stage. Counts by stage: {en_rows}.'}
+    if kind == 'median_age':
+        zh_parts, en_parts = [], []
+        for zh_label, en_label, count_key, median_key in [('男性', 'Male', 'male_count', 'male_median_age'), ('女性', 'Female', 'female_count', 'female_median_age')]:
+            count, median = summary.get(count_key, 0), summary.get(median_key)
+            zh_parts.append(f'{zh_label}{count}例，年齡中位數{str(median) + "歲" if count and median is not None else "無法計算"}')
+            en_parts.append(f'{en_label}: {count} cases; median age {str(median) + " years" if count and median is not None else "not calculable"}')
+        body_zh = '；'.join(zh_parts) + '。'
+        body_en = '; '.join(en_parts) + '.'
+        if style == 'formal':
+            return {'zh-TW': '依本表資料統計：' + body_zh, 'en': 'According to the displayed table: ' + body_en}
+        if style == 'concise':
+            return {'zh-TW': '重點摘要：' + body_zh, 'en': 'Summary: ' + body_en}
+        return {'zh-TW': body_zh, 'en': body_en}
+    if kind == 'gender_age_distribution':
+        count = summary.get('total_count', 0)
+        groups = [group for group in summary.get('age_groups', []) if group.get('total_count', 0) > 0]
+        sorted_groups = sorted(groups, key=lambda g: -int(g.get('total_count') or 0))
+        zh = '、'.join(f'{group["label"]}：{group["total_count"]}例' for group in groups)
+        en = '; '.join(f'{group["label"]}: {group["total_count"]}' for group in groups)
+        if style == 'concise' and sorted_groups:
+            top_count = int(sorted_groups[0].get('total_count') or 0)
+            tied = [g for g in sorted_groups if int(g.get('total_count') or 0) == top_count]
+            tied_zh = '、'.join(f'{g["label"]}歲 {g["total_count"]}例' for g in tied)
+            tied_en = '; '.join(f'{g["label"]}: {g["total_count"]}' for g in tied)
+            return {'zh-TW': f'重點摘要：共 {count} 例；人數最多年齡層：{tied_zh}。',
+                    'en': f'Summary: {count} cases; most populous age group: {tied_en}.'}
+        if style == 'formal':
+            return {'zh-TW': f'依本表資料統計：共有 {count} 例，其中男性 {summary.get("male_count", 0)} 例、女性 {summary.get("female_count", 0)} 例。各年齡層人數：{zh}。',
+                    'en': f'According to the displayed table: there were {count} cases, including {summary.get("male_count", 0)} male and {summary.get("female_count", 0)} female cases. Counts by age group: {en}.'}
+        return {'zh-TW': f'共有 {count} 例，其中男性 {summary.get("male_count", 0)} 例、女性 {summary.get("female_count", 0)} 例。各年齡層人數：{zh}。',
+                'en': f'There were {count} cases, including {summary.get("male_count", 0)} male and {summary.get("female_count", 0)} female cases. Counts by age group: {en}.'}
+    return None
+
+
 def get_chart_insight_logic(data):
     field_key = data.get("field_key", "")
     report_title = str(data.get("report_title") or data.get("cancer") or "").strip()
@@ -197,6 +399,20 @@ def get_chart_insight_logic(data):
             values explicitly present in the supplied data and do not perform new
             totals or percentage calculations when a value is not provided.
         """
+    if field_key == '個案分類' and isinstance(chart_data, dict):
+        raw = chart_data.get('display_data')
+        if isinstance(raw, dict):
+            prompt_data = {
+                'total_count': raw.get('total_count', 0),
+                'class_totals': {str(i): raw.get(f'class{i}_total', 0) for i in range(4)},
+                'class_5_autopsy_only': raw.get('5_5_0', 0),
+                'subcategories': [
+                    {'code': code.replace('_', '.'), 'label_zh': labels[0],
+                     'label_en': labels[1], 'count': raw.get(code, 0)}
+                    for code, labels in _CLASS_DETAILS.items()
+                ],
+            }
+            data_label = 'Program-Calculated Case Classification Table'
     treatment_instruction = ""
     if "期別與首次療程" in field_key or "Stage and First Course Treatment" in field_key:
         treatment_instruction = """
@@ -211,6 +427,13 @@ def get_chart_insight_logic(data):
             has zero included cases, explicitly state that there are no cases available
             for this table and do not describe surgery or stage trends. Do not interpret
             excluded or unmapped cases as patients who had no surgery.
+        """
+    if isinstance(verified_summary, dict) and verified_summary.get('summary_type') == 'median_age':
+        treatment_instruction += """
+            The displayed table has male and female columns only. Do not mention an
+            overall, combined, or all-patients median age, even if inferable. When a
+            sex has zero cases, its displayed zero is a placeholder; say its median
+            cannot be calculated and never call it zero years old.
         """
     prompt = f"""
                 You are a professional medical and oncology data analysis expert.
@@ -230,6 +453,17 @@ def get_chart_insight_logic(data):
                 1. The principal trends shown by the data.
                 2. Important population distribution characteristics.
                 3. Relevant clinical, epidemiological.
+
+                Select a few meaningful findings instead of listing every table row.
+                When explicitly supported by the supplied values, use natural descriptive
+                comparisons such as "個案數較多", "占比較高", or "並列" and identify
+                the compared groups and denominator. For an age distribution, highlight
+                the largest age group or tied groups using the exact age bands supplied.
+                You may introduce a supported finding with "數據顯示". Do not invent
+                an age range or calculate an aggregate such as "65歲以上" unless that
+                exact aggregate and its count are supplied. Do not infer cancer risk or
+                population incidence from the number of cases. Avoid generic closing
+                remarks that add no information, such as "可供進一步研究參考".
 
                 Notes:
                 1. without opening remarks or greetings.
@@ -253,6 +487,16 @@ def get_chart_insight_logic(data):
                     the selected year's data (or the selected range as a whole). Do not
                     compare different years or mention changes from previous years.
                 12. {numeric_authority_instruction}
+                Compare counts only with counts and percentages only with percentages.
+                State the precise denominator for each percentage; do not substitute a
+                sex, age or stage subgroup denominator for the total. Use only supplied
+                age bands; do not invent aggregates or describe cases outside their band.
+                For stage minima and maxima use supplied program-calculated results,
+                state whether zero categories were excluded, and retain ties. If a group
+                has no age data, its median is unavailable, not zero. Distinguish unknown
+                and non-applicable exclusions; do not claim zero if the count is nonzero.
+                Do not infer population incidence or statistical significance without
+                population denominators or statistical tests in the supplied data.
                 13. [Sex category rule — STRICT]
                     The supplied data only contains counts for male (男) and female (女).
                     Treat sex analysis as a male/female-only topic by default.
@@ -279,9 +523,18 @@ def get_chart_insight_logic(data):
                 {"role": "system", "content": "You are a professional cancer-registry data analyst. Return valid bilingual JSON only."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.5,
+            temperature=0.2,
         )
         insights = _parse_bilingual_insights(content)
+        problems = _annual_narrative_conflicts(insights, verified_summary)
+        if problems:
+            fallback = _annual_safe_fallback(verified_summary, mode_ai)
+            if fallback is None and isinstance(chart_data, dict):
+                fallback = build_annual_narrative(field_key, verified_summary, chart_data.get("display_data"), mode_ai)
+            if fallback is None:
+                raise ValueError('分析敘述包含無法由資料支持的統計說法，請重新產生或人工核對。')
+            logging.warning('Annual narrative replaced by calculated summary: %s', ', '.join(problems))
+            insights = fallback
         return {"success": True, "insight": insights[insight_language], "insights": insights}
     
     except Exception as e:
