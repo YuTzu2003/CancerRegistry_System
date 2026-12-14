@@ -73,11 +73,13 @@ def mask_name(name):
     return s[0] + ("O" if len(s) == 2 else "OO")
 
 def mask_id(val):
-    if pd.isna(val): return "A1********"
-    s = str(val).strip().upper()
-    first_char = s[0] if s and s[0].isalpha() else random.choice(string.ascii_uppercase)
-    second_char = str(random.choice([1, 2]))
-    return f"{first_char}{second_char}" + "*" * 8
+    if pd.isna(val):
+        return ""
+    s = str(val).strip()
+    if not s:
+        return ""
+    prefix = s[:2]
+    return prefix + "*" * max(0, 10 - len(prefix))
 
 def format_date_special(date_val, format_str="%Y/%m/%d"):
     if pd.isna(date_val): return "0000/00/00"
@@ -298,7 +300,6 @@ def analyze_file_logic(file_path, filename, format_id=None, txt_has_header=None)
             "病歷號碼": "cno",
             "姓名": "name",
             "身分證統一編號": "id",
-            "性別": "gender",
             "戶籍地代碼": "district",
             "診斷年齡": "age_calc"
         }
@@ -515,6 +516,9 @@ def process_file_logic(
 
         selected_date_cols_std = []
         for col in selected_date_cols_raw:
+            # 性別不參與虛擬化，即使舊版頁面或請求誤將它當作日期欄位。
+            if find_seq_for_header(col, field_db_map) == '1.5':
+                continue
             if col in rename_map:
                 selected_date_cols_std.append(rename_map[col])
             else:
@@ -604,10 +608,6 @@ def process_file_logic(
         id_col = find_col_by_seq_or_key("1.4")
         if special_configs.get('id') and id_col:
             df[id_col] = df[id_col].apply(mask_id)
-            
-        gender_col = find_col_by_seq_or_key("1.5")
-        if special_configs.get('gender') and gender_col:
-            df[gender_col] = np.random.choice([1, 2], size=row_count)
             
         dist_col = find_col_by_seq_or_key("1.7")
         if special_configs.get('district') and dist_col:
