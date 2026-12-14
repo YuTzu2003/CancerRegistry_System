@@ -141,19 +141,24 @@
     border-radius: 10px;
     color: var(--text);
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: 20px 46px minmax(0, 1fr) auto;
     gap: 14px;
-    min-height: 112px;
-    padding: 18px 20px;
+    min-height: 86px;
+    padding: 16px 20px;
+    cursor: pointer;
     text-align: left;
     transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
     width: 100%;
   }
-  .indicators-export-option:not(:disabled):hover {
+  .indicators-export-option:has(input:not(:disabled)):hover {
     border-color: var(--accent);
     box-shadow: 0 6px 18px rgba(15, 118, 110, .1);
     transform: translateY(-1px);
   }
+  .indicators-export-option:has(input:checked) { border-color: var(--accent); background: #f1faf8; box-shadow: 0 0 0 1px var(--accent); }
+  .indicators-export-option:has(input:disabled) { cursor: not-allowed; }
+  .indicators-export-option input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent-strong); }
+  .indicators-export-option input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
   .indicators-export-icon {
     align-items: center;
     background: #edf8f7;
@@ -168,7 +173,7 @@
   .indicators-export-copy { display: grid; gap: 5px; min-width: 0; }
   .indicators-export-title { font-size: 16px; font-weight: 700; }
   .indicators-export-hint { color: var(--muted); display: block; font-size: 13px; font-weight: 400; line-height: 1.45; }
-  .indicators-export-action { color: var(--accent-strong); font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .indicators-export-action { color: #526479; background: #f1f5f9; border-radius: 20px; padding: 5px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .indicators-export-option.is-basic .indicators-export-icon { background: #eef2ff; color: #4338ca; }
   .indicators-export-option.is-excel .indicators-export-icon { background: #ecfdf3; color: #15803d; }
   #indicatorsExportStep.is-disabled .indicators-step-body { opacity: 1; }
@@ -179,6 +184,9 @@
     .indicators-upload-pane + .indicators-upload-pane { border-left: 0; border-top: 1px solid var(--gray-200); padding-left: 0; padding-top: 20px; }
   }
   @media (max-width: 575.98px) {
+    .indicators-export-option { grid-template-columns: 20px 40px minmax(0, 1fr); gap: 10px; padding: 14px; }
+    .indicators-export-icon { height: 40px; width: 40px; }
+    .indicators-export-action { grid-column: 3; justify-self: start; }
     .indicators-year-range { grid-template-columns: 1fr; }
     .indicators-year-separator { height: auto; }
     .indicators-narrative-group { flex: 1 1 100%; max-width: 100%; width: 100%; }
@@ -302,35 +310,36 @@
   <div class="indicators-step-body">
     <div class="row g-3">
       <div class="col-12">
-        <button class="indicators-export-option" id="exportWithNarrative" type="button" disabled>
+        <label class="indicators-export-option"><input id="exportWithNarrative" type="checkbox" disabled>
           <span class="indicators-export-icon"><i class="bi bi-file-earmark-text"></i></span>
           <span class="indicators-export-copy">
             <span class="indicators-export-title">完整監測指標報告</span>
             <span class="indicators-export-hint">包含監測表、圖表與分析敘述，可預覽並下載 PDF 或 Word</span>
           </span>
-          <span class="indicators-export-action">前往預覽與匯出 <i class="bi bi-arrow-right ms-1"></i></span>
-        </button>
+          <span class="indicators-export-action">PDF / Word</span>
+        </label>
       </div>
       <div class="col-12">
-        <button class="indicators-export-option is-basic" id="exportWithoutNarrative" type="button" disabled>
+        <label class="indicators-export-option is-basic"><input id="exportWithoutNarrative" type="checkbox" disabled>
           <span class="indicators-export-icon"><i class="bi bi-file-earmark-bar-graph"></i></span>
           <span class="indicators-export-copy">
             <span class="indicators-export-title">基本監測指標報告</span>
             <span class="indicators-export-hint">僅包含監測表與圖表，可直接預覽並下載 PDF 或 Word</span>
           </span>
-          <span class="indicators-export-action">前往預覽與匯出 <i class="bi bi-arrow-right ms-1"></i></span>
-        </button>
+          <span class="indicators-export-action">PDF / Word</span>
+        </label>
       </div>
       <div class="col-12">
-        <button class="indicators-export-option is-excel" id="exportIndicatorsExcel" type="button" disabled>
+        <label class="indicators-export-option is-excel"><input id="exportIndicatorsExcel" type="checkbox" disabled>
           <span class="indicators-export-icon"><i class="bi bi-file-earmark-spreadsheet"></i></span>
           <span class="indicators-export-copy">
-            <span class="indicators-export-title">匯出監測指標資料 Excel</span>
+            <span class="indicators-export-title">癌症指標資料清單</span>
             <span class="indicators-export-hint">保留原始資料，並加入各項指標的分子、分母及判定結果欄位</span>
           </span>
-          <span class="indicators-export-action">下載 Excel <i class="bi bi-download ms-1"></i></span>
-        </button>
+          <span class="indicators-export-action">Excel</span>
+        </label>
       </div>
+      <div class="col-12 d-flex justify-content-end"><button class="btn btn-primary" id="confirmIndicatorsExport" type="button" disabled>確認匯出</button></div>
     </div>
   </div>
 </section>
@@ -383,7 +392,8 @@
   const reportExportButton = document.getElementById('exportWithNarrative');
   const basicReportExportButton = document.getElementById('exportWithoutNarrative');
   const excelExportButton = document.getElementById('exportIndicatorsExcel');
-  const exportButtons = [reportExportButton, basicReportExportButton, excelExportButton].filter(Boolean);
+  const confirmExportButton = document.getElementById('confirmIndicatorsExport');
+  const exportButtons = [reportExportButton, basicReportExportButton, excelExportButton, confirmExportButton].filter(Boolean);
   const canManageThresholds = preview.dataset.canManageThresholds === 'true';
   let uploaded = false;
   let previewGenerated = false;
@@ -1945,23 +1955,20 @@
     }
   };
 
-  reportExportButton?.addEventListener('click', (event) => {
-    void openIndicatorsReportExport(event.currentTarget, 'complete');
+  reportExportButton?.addEventListener('change', () => {
+    if (reportExportButton.checked) basicReportExportButton.checked = false;
+  });
+  basicReportExportButton?.addEventListener('change', () => {
+    if (basicReportExportButton.checked) reportExportButton.checked = false;
   });
 
-  basicReportExportButton?.addEventListener('click', (event) => {
-    void openIndicatorsReportExport(event.currentTarget, 'basic');
-  });
-
-  excelExportButton?.addEventListener('click', async (event) => {
+  const downloadIndicatorsExcel = async () => {
     if (!previewGenerated) {
       updateReadyState();
       await window.utils?.alert?.('請先完成監測指標分析。', 'warning');
-      return;
+      return false;
     }
-    const button = event.currentTarget;
     const cancers = cancerInputs.filter(input => input.checked).map(input => input.value);
-    button.disabled = true;
     window.utils?.showLoading?.('正在產生監測指標資料 Excel…');
     try {
       const response = await fetch('/api/indicators/export-excel', {
@@ -1991,11 +1998,32 @@
       link.click();
       link.remove();
       URL.revokeObjectURL(downloadUrl);
+      return true;
     } catch (error) {
       await window.utils?.alert?.(error.message || 'Excel 匯出失敗。', 'error');
+      return false;
     } finally {
-      button.disabled = false;
       window.utils?.hideLoading?.();
+    }
+  };
+
+  confirmExportButton?.addEventListener('click', async () => {
+    const complete = reportExportButton.checked;
+    const basic = basicReportExportButton.checked;
+    const excel = excelExportButton.checked;
+    if (!complete && !basic && !excel) {
+      await window.utils?.alert?.('請至少選擇一種匯出方式。', 'warning');
+      return;
+    }
+    if (complete && hasMissingIndicatorsNarrative()) {
+      await window.utils?.alert?.(indicatorsExportWarning, 'warning');
+      return;
+    }
+    confirmExportButton.disabled = true;
+    try {
+      if (excel && !await downloadIndicatorsExcel()) return;
+      if (complete || basic) await openIndicatorsReportExport(confirmExportButton, complete ? 'complete' : 'basic');
+    } finally {
       updateReadyState();
     }
   });

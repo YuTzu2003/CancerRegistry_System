@@ -233,7 +233,7 @@ function renderFixedFields(analyzedColumns) {
     const dateGrid = document.getElementById('dateFields');
     const specialGrid = document.getElementById('specialFields');
 
-    dateGrid.replaceChildren(...analyzedColumns.map(col => {
+    dateGrid.replaceChildren(...analyzedColumns.filter(col => String(col.seq || '') !== '1.5').map(col => {
         if (!col.is_date && ['1.6', '2.5'].includes(String(col.seq || ''))) {
             col.is_date = true;
         }
@@ -251,8 +251,7 @@ function renderFixedFields(analyzedColumns) {
     const specialRules = [
         { key: 'cno', label: '病歷號', hint: '轉為TEST+編號' },
         { key: 'name', label: '姓名', hint: '遮罩為姓氏OO' },
-        { key: 'id', label: '身分證號', hint: '遮罩為A1********' },
-        { key: 'gender', label: '性別', hint: '隨機重置' },
+        { key: 'id', label: '身分證號', hint: '保留前兩碼，其餘遮罩' },
         { key: 'district', label: '戶籍地', hint: '隨機4碼代碼' },
         { key: 'age_calc', label: '年齡重算', hint: '需有生日與診斷日' }
     ];
