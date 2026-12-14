@@ -1701,9 +1701,10 @@ function initDashboardControl() {
                               group.percentage = annualPercent(group.total_count, totalCount);
                           });
                           const nonzeroAgeGroups = ageGroups.filter(group => group.total_count > 0);
-                          const topAgeGroups = [...nonzeroAgeGroups]
-                              .sort((left, right) => right.total_count - left.total_count)
-                              .slice(0, 3);
+                          const rankedAgeGroups = [...nonzeroAgeGroups]
+                              .sort((left, right) => right.total_count - left.total_count);
+                          const thirdRankCount = rankedAgeGroups[Math.min(2, rankedAgeGroups.length - 1)]?.total_count;
+                          const topAgeGroups = rankedAgeGroups.filter(group => group.total_count >= thirdRankCount);
                           const ageTotalsMatch = ageGroups.every(group => (
                               group.male_count + group.female_count === group.total_count
                           ));
@@ -1733,9 +1734,8 @@ function initDashboardControl() {
                               total_count: totalCount,
                               male_count: maleCount,
                               female_count: femaleCount,
-                              male_median_age: source.male ?? 0,
-                              female_median_age: source.female ?? 0,
-                              total_median_age: source.total ?? 0,
+                              male_median_age: maleCount > 0 ? (source.male ?? null) : null,
+                              female_median_age: femaleCount > 0 ? (source.female ?? null) : null,
                               male_to_female_ratio: source.male_ratio ?? '0.00',
                               female_to_male_ratio: source.female_ratio ?? '0.00'
                           };
@@ -1777,6 +1777,10 @@ function initDashboardControl() {
                           columns.forEach((column, index) => {
                               columnTotals[String(column)] = totals[index] || 0;
                           });
+                          const stageEntries = columns.map((label, index) => ({ label: String(label), count: totals[index] || 0 }));
+                          const positiveStages = stageEntries.filter(item => item.count > 0);
+                          const minimumPositive = positiveStages.length ? Math.min(...positiveStages.map(item => item.count)) : null;
+                          const maximum = stageEntries.length ? Math.max(...stageEntries.map(item => item.count)) : null;
                           verifiedSummary = {
                               ...verifiedSummary,
                               summary_type: rowKey === 'treatment_rows' || rowKey === 'surgery_rows'
@@ -1784,16 +1788,19 @@ function initDashboardControl() {
                                   : 'stage_distribution',
                               stage_columns: columns,
                               column_totals: columnTotals,
+                              minimum_nonzero_stages: positiveStages.filter(item => item.count === minimumPositive),
+                              maximum_stages: stageEntries.filter(item => item.count === maximum),
+                              percentage_denominator: totalCount,
                               column_percentages: columns.reduce((result, column, index) => {
                                   result[String(column)] = annualPercent(totals[index] || 0, totalCount);
                                   return result;
                               }, {}),
                               total_count: totalCount,
                               analyzable_count: annualNumber(source.analyzable_count),
-                              included_count: annualNumber(source.included_count) || totalCount,
+                              included_count: source.included_count == null ? totalCount : annualNumber(source.included_count),
                               rows,
-                              excluded_unknown: annualNumber(source.excluded_unknown),
-                              excluded_not_applicable: annualNumber(source.excluded_not_applicable),
+                              excluded_unknown: annualNumber(source.excluded_unknown ?? source.unknown_count),
+                              excluded_not_applicable: annualNumber(source.excluded_not_applicable ?? source.not_applicable_count),
                               excluded_unmapped_surgery: annualNumber(source.excluded_unmapped_surgery),
                               excluded_unclassified_treatment: annualNumber(source.excluded_unclassified_treatment)
                           };

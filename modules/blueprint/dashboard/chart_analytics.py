@@ -207,7 +207,7 @@ def calculate_gender_age_distribution(df, cols):
 def calculate_age_median(df, cols):
     age_median_data = {
         "male": 0, "female": 0, "total": 0,
-        "male_count": 0, "female_count": 0, "total_count": 0, "male_ratio": "0.00", "female_ratio": "0.00"
+        "male_count": 0, "female_count": 0, "total_count": 0, "total_age_count": 0, "male_ratio": "0.00", "female_ratio": "0.00"
     }
     
     gender_col = cols["gender_col"]
@@ -231,6 +231,7 @@ def calculate_age_median(df, cols):
         age_median_data["male_count"] = m_count
         age_median_data["female_count"] = f_count
         age_median_data["total_count"] = m_count + f_count
+        age_median_data["total_age_count"] = len(df_ga)
         
         if f_count > 0:
             age_median_data["male_ratio"] = f"{round(m_count / f_count, 2):.2f}"
