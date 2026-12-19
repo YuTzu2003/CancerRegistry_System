@@ -528,13 +528,33 @@ document.addEventListener("DOMContentLoaded", () => {
         checkMark(item.include_specific_cause),
         checkMark(item.include_censored),
         item.feedback_at ? item.feedback_at.slice(0, 10) : "—",
-        item.status_label || item.status || "—",
       ];
       cells.forEach((text) => {
         const td = document.createElement("td");
         td.textContent = text;
         tr.append(td);
       });
+      const statusTd = document.createElement("td");
+      const statusText = item.status_label || item.status || "—";
+      if (item.status === "COMPLETED" || statusText === "已回饋") {
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "case-request-history-status is-completed";
+        statusBadge.textContent = statusText;
+        statusTd.append(statusBadge);
+      } else if (item.status === "SUBMITTED" || statusText === "已送出") {
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "case-request-history-status is-submitted";
+        statusBadge.textContent = statusText;
+        statusTd.append(statusBadge);
+      } else if (item.status === "READY" || statusText === "待回饋") {
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "case-request-history-status is-pending";
+        statusBadge.textContent = statusText;
+        statusTd.append(statusBadge);
+      } else {
+        statusTd.textContent = statusText;
+      }
+      tr.append(statusTd);
       const actionTd = document.createElement("td");
       if (canGenerateCases && item.request_id) {
         if (item.latest_file_id && downloadUrlTemplate) {
