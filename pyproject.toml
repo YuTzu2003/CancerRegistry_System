@@ -23,4 +23,5 @@ dependencies = [
     "waitress>=3.0.2",
     "xlrd>=2.0.2",
     "lifelines>=0.30.0",
+    "msoffcrypto-tool>=6.1.0",
 ]
