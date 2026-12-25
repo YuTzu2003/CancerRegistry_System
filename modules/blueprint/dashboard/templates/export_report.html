@@ -3,7 +3,7 @@
 {% block page_title %}圖表匯出設定{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard/export_report.css', v='20261118-grouped-cancer-export') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard/export_report.css') }}">
 <script src="/static/vendor/sortablejs/Sortable.min.js"></script>
 {% endblock %}
 
@@ -82,5 +82,5 @@
 
 
 
-<script src="{{ url_for('static', filename='js/dashboard/export_report.js', v='20261118-grouped-cancer-export') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard/export_report.js') }}"></script>
 {% endblock %}

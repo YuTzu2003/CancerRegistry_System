@@ -272,6 +272,94 @@
     };
   }
 
+  const CLASSIFICATION_LABELS = {
+    '0_1_0': ['治療前死亡或病危', 'Died or critically ill before treatment'],
+    '0_1_2': ['他院首次療程/本院僅提供諮詢', 'First course treatment elsewhere / Consultation only'],
+    '0_1_5': ['另類治療', 'Alternative Therapy'],
+    '0_1_6': ['拒絕治療', 'Treatment Refused'],
+    '0_1_9': ['個案失聯', 'Lost to Follow-up'],
+    '1_1_1': ['首次療程僅於本院完成', 'First Course Completed at Our Hospital'],
+    '1_1_3': ['首次療程由本院與他院共同完成', 'Shared First Course Treatment with another hospital'],
+    '1_1_4': ['首次療程為觀察、支持性或緩和治療', 'Observation / Supportive / Palliative Care'],
+    '2_2_1': ['首次療程僅於本院完成', 'First Course Completed at Our Hospital'],
+    '2_2_3': ['首次療程由本院與他院共同完成', 'Shared First Course Treatment with another hospital'],
+    '2_2_4': ['首次療程為觀察、支持性或緩和治療', 'Observation / Supportive / Palliative Care'],
+    '3_2_0': ['轉診至本院後死亡或病危出院', 'Died or Critically ill Before Treatment'],
+    '3_2_2': ['本院後續追蹤治療/部分放療或維持治療', 'Follow-up or Subsequent Treatment / Partial Radiotherapy or Maintenance Therapy'],
+    '3_2_5': ['他院另類治療，至本院追蹤治療', 'Alternative Therapy Elsewhere / Follow-up or Treatment'],
+    '3_2_6': ['他院拒絕治療，至本院追蹤治療', 'Treatment Refused Elsewhere / Follow-up or Treatment'],
+    '3_2_7': ['因癌症或治療併發症至本院就診', 'Cancer or Treatment-Related Complications'],
+    '3_2_9': ['首次療程或既往治療狀況不明', 'Unknown First Course or Prior Treatment Status'],
+    '3_3_0': ['他院首次療程，復發或惡化後轉診至本院死亡或病危出院', 'First Course Treatment Elsewhere /Died or Critically ill Before Treatment'],
+    '3_3_2': ['他院首次療程，復發或惡化後至本院追蹤或治療', 'First Course Treatment Elsewhere / Follow-up or Treatment'],
+    '3_3_4': ['他院未治療/密切觀察/僅緩和治療，復發或惡化後至本院追蹤或治療', 'No Treatment / Close Observation / Palliative Treatment Only Elsewhere; Follow-up or Treatment'],
+    '3_3_5': ['他院另類治療，復發或惡化後至本院追蹤或治療', 'Alternative Therapy Elsewhere / Follow-up or Treatment'],
+    '3_3_6': ['他院拒絕治療，復發或惡化後至本院追蹤或治療', 'Treatment Refused Elsewhere / Follow-up or Treatment'],
+    '3_3_7': ['復發或惡化後，因癌症或治療併發症至本院就診', 'Cancer or Treatment-Related Complications'],
+    '3_3_9': ['首次療程不詳，復發或惡化後至本院追蹤或治療', 'Unknown First Course Treatment / Follow-up or Treatment']
+  };
+  const CLASSIFICATION_TITLES = {
+    '0': ['Class0 本院診斷，未於本院接受首次治療', 'Class0  Diagnosed at Our Hospital, No First Course Treatment'],
+    '1': ['Class1 本院診斷，並於本院接受全部或部分首次治療。', 'Class1  Diagnosed & First Course Treatment at Our Hospital'],
+    '2': ['Class2 他院診斷，於本院接受全部或部分首次治療。', 'Class2  Diagnosed Elsewhere, First Course Treatment at Our Hospital'],
+    '3': ['Class3 他院診斷，未於本院接受首次治療，或因復發/持續癌症問題至本院就診。', 'Class3  Diagnosed Elsewhere, No First Course Treatment at Our Hospital']
+  };
+  // 畫面上個案分類表可能出現的所有資料鍵（群組總數、各細項、Class5）。
+  const CLASSIFICATION_KEYS = [
+    'class0_total', 'class1_total', 'class2_total', 'class3_total',
+    '0_1_0', '0_1_2', '0_1_5', '0_1_6', '0_1_9',
+    '1_1_1', '1_1_3', '1_1_4',
+    '2_2_1', '2_2_3', '2_2_4',
+    '3_2_0', '3_2_2', '3_2_5', '3_2_6', '3_2_7', '3_2_9',
+    '3_3_0', '3_3_2', '3_3_4', '3_3_5', '3_3_6', '3_3_7', '3_3_9',
+    '5_5_0'
+  ];
+
+  // 產生「個案分類分佈表」的 <tbody> 內容，年報與年度比較共用同一份清單與結構。
+  // opts.isVisible(key) 決定某列是否顯示（年報：數值 >0；比較：兩期至少一期 >0）。
+  function buildClassificationTableBody(data, opts = {}) {
+    data = data || {};
+    const en = !!opts.en;
+    const totalLabel = opts.totalLabel || (en ? 'Total' : '合計');
+    const isVisible = typeof opts.isVisible === 'function'
+      ? opts.isVisible
+      : key => Number(data[key] || 0) > 0;
+    const total = Number(data.total_count || 0);
+    const pct = count => `${(Number(count || 0) / (total || 1) * 100).toFixed(1)}%`;
+    const groups = [
+      { cls: '0', sections: [{ codes: ['0_1_0', '0_1_2', '0_1_5', '0_1_6', '0_1_9'] }] },
+      { cls: '1', sections: [{ codes: ['1_1_1', '1_1_3', '1_1_4'] }] },
+      { cls: '2', sections: [{ codes: ['2_2_1', '2_2_3', '2_2_4'] }] },
+      { cls: '3', sections: [
+        { title: en ? '(Class 3.2 – During First Course Treatment / No Recurrence / Unknown Recurrence Status)' : '(Class 3.2首次療程中/未復發/復發狀況不明)', codes: ['3_2_0', '3_2_2', '3_2_5', '3_2_6', '3_2_7', '3_2_9'] },
+        { title: en ? '(Class 3.3 – Presentation After Recurrence or Progression)' : '(Class 3.3復發或惡化後至本院就診)', codes: ['3_3_0', '3_3_2', '3_3_4', '3_3_5', '3_3_6', '3_3_7', '3_3_9'] }
+      ] }
+    ];
+    const row = code => {
+      const count = Number(data[code] || 0);
+      if (!isVisible(code)) return '';
+      const space = en && (code.startsWith('3_2_') && code !== '3_2_0' || code.startsWith('3_3_') && code !== '3_3_0') ? ' ' : '';
+      const label = `${CLASSIFICATION_LABELS[code][en ? 1 : 0]}${space}(${code.replaceAll('_', '.')})`;
+      return `<tr><td class="ps-4">${label}</td><td class="text-end">${count || ''}</td><td class="text-end">${count ? pct(count) : ''}</td></tr>`;
+    };
+    let html = '';
+    groups.forEach(group => {
+      const totalKey = `class${group.cls}_total`;
+      const count = Number(data[totalKey] || 0);
+      if (!isVisible(totalKey)) return;
+      html += `<tr class="table-light" style="border-top: 2px solid #6c757d;"><td style="font-size: 1.1em; font-weight: 900;">${CLASSIFICATION_TITLES[group.cls][en ? 1 : 0]}</td><td class="text-center fw-bold" style="font-weight: bold;">${count || ''}</td><td class="text-center fw-bold" style="font-weight: bold;">${count ? pct(count) : ''}</td></tr>`;
+      group.sections.forEach(section => {
+        if (section.title && !section.codes.some(code => isVisible(code))) return;
+        const rows = section.codes.map(row).join('');
+        if (rows) html += (section.title ? `<tr><td>${section.title}</td><td></td><td></td></tr>` : '') + rows;
+      });
+    });
+    const class5 = Number(data['5_5_0'] || 0);
+    if (isVisible('5_5_0')) html += `<tr class="table-light" style="border-top: 2px solid #6c757d;"><td style="font-size: 1.1em; font-weight: 900;">${en ? 'Class5  Cancer Diagnosed at Autopsy Only' : 'Class5 屍體解剖時才診斷為癌症'}(5.5.0)</td><td class="text-center fw-bold">${class5 || ''}</td><td class="text-center fw-bold">${class5 ? pct(class5) : ''}</td></tr>`;
+    html += `<tr class="table-secondary fw-bold" style="font-weight: bold; border-top: 2px solid #6c757d;"><td class="text-center">${totalLabel}</td><td class="text-center">${Number(data.total_count || 0)}</td><td class="text-center">${total > 0 ? '100.0%' : '0.0%'}</td></tr>`;
+    return html;
+  }
+
   global.AnnualReportRenderer = Object.freeze({
     DEFAULT_AGE_GROUPS,
     GENDER_AGE_COLORS,
@@ -292,6 +380,8 @@
     histologyRowHeight,
     escapeHtml,
     applyConditionCatalog,
-    getGenderAgeChartOption
+    getGenderAgeChartOption,
+    CLASSIFICATION_KEYS,
+    buildClassificationTableBody
   });
 })(window);

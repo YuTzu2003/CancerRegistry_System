@@ -60,6 +60,7 @@
         {"title": "存活分析", "icon": "bi-file-earmark-bar-graph", "subitems": [
         {"endpoint": "survival_report.index", "title": "存活率報表", "icon": "bi-file-earmark-bar-graph"},
         {"endpoint": "survival_report.curves", "title": "存活曲線與生命表", "icon": "bi-graph-down"},
+        {"endpoint": "survival_report.case_request", "title": "存活率個案申請", "icon": "bi-file-earmark-person", "positions": ["CM", "Ctr", "Admin"]},
         ]},
         {"endpoint": "key_application.application", "title": "權限申請", "icon": "bi-key"},
         ] %}
@@ -69,6 +70,18 @@
         {"endpoint": "key_approval.key_approval", "title": "金鑰申請審核", "icon": "bi-key-fill"},
         {"endpoint": "audit_logs.audit_logs", "title": "系統操作日誌", "icon": "bi-journal-text"},
         ]}] %}
+        {% endif %}
+        {% if session.get('position') == 'CM' %}
+        {% set nav_items = [
+        {"title": "監測指標", "icon": "bi-clipboard2-pulse", "subitems": [
+        {"endpoint": "indicators.indicators", "title": "指標分析", "icon": "bi-clipboard2-pulse"},
+        ]},
+        {"title": "存活分析", "icon": "bi-file-earmark-bar-graph", "subitems": [
+        {"endpoint": "survival_report.index", "title": "存活率報表", "icon": "bi-file-earmark-bar-graph"},
+        {"endpoint": "survival_report.curves", "title": "存活曲線與生命表", "icon": "bi-graph-down"},
+        {"endpoint": "survival_report.case_request", "title": "存活率個案申請", "icon": "bi-file-earmark-person", "positions": ["CM", "Ctr", "Admin"]},
+        ]},
+        ] %}
         {% endif %}
         <ul>
           {% for item in nav_items %}
@@ -93,6 +106,7 @@
             <ul class="collapse {% if ns.is_active %}show{% endif %} list-unstyled m-0 p-0"
               id="submenu-{{ loop.index }}">
               {% for subitem in item.subitems %}
+              {% if not subitem.get('positions') or session.get('position') in subitem.positions %}
               <li>
                 <a href="{{ url_for(subitem.endpoint) }}" {% if
                   subitem.endpoint=='indicators.indicator_definitions_page' %}data-indicator-definitions-link{% endif %}
@@ -103,6 +117,7 @@
                   <span class="nav-text">{{ subitem.title }}</span>
                 </a>
               </li>
+              {% endif %}
               {% endfor %}
             </ul>
           </li>

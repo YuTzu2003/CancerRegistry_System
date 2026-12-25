@@ -117,7 +117,7 @@ def current_session_user():
     try:
         cursor = conn.cursor()
         cursor.execute(
-            'SELECT [ID], [UserID], [Name], [Position], [Location] '
+            'SELECT [ID], [UserID], [Name], [Position], [Location], [Email] '
             'FROM [dbo].[Users] WHERE [ID] = ?',
             (user_id,),
         )
@@ -131,6 +131,7 @@ def current_session_user():
     session['name'] = user.Name
     session['position'] = user.Position
     session['location'] = user.Location
+    session['email'] = str(user.Email or '').strip()
     return user
 
 

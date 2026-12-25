@@ -3,7 +3,7 @@ import logging
 import os
 import sys
 import jinja2
-from flask import Flask, jsonify, request
+from flask import Flask, flash, jsonify, redirect, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 from modules.blueprint.admin.audit_logs import audit_logs_bp
 from modules.blueprint.admin.key_approval import key_approval_bp
@@ -63,6 +63,52 @@ def create_app():
     register_main_routes(flask_app, app_env, login_required)
     register_audit_logging(flask_app)
     register_security(flask_app)
+
+    # Case-manager (CM) virtual accounts may only use the survival and
+    # indicators modules (spec: 「只能看到[存活率模組]及[指標模組]」).
+    # Within indicators they keep the analysis/export functions but not
+    # definition/source maintenance, which stays with registrars/admins.
+    _cm_allowed_auth_endpoints = {
+        "auth.login",
+        "auth.logout",
+        "auth.account_email",
+        "auth.email_binding_prompt",
+        "auth.forgot_password",
+        "auth.reset_password",
+        "auth.profile",
+    }
+    _cm_blocked_indicator_endpoints = {
+        "indicators.indicator_definitions_page",
+        "indicators.indicator_definition_review_page",
+        "indicators.create_definition_version",
+        "indicators.update_definition_version_status",
+        "indicators.rename_definition_version",
+        "indicators.delete_definition_version",
+        "indicators.activate_indicators_source",
+        "indicators.delete_indicators_source",
+        "indicators.batch_delete_indicators_sources",
+    }
+
+    @flask_app.before_request
+    def restrict_case_manager_access():
+        if session.get("position") != "CM":
+            return None
+        endpoint = request.endpoint or ""
+        if endpoint in {"static", "index"} or endpoint in _cm_allowed_auth_endpoints:
+            return None
+        if endpoint.startswith("survival_report."):
+            return None
+        if endpoint.startswith("indicators.") and endpoint not in _cm_blocked_indicator_endpoints:
+            return None
+        message = "個管師帳號僅能使用存活率模組與指標模組。"
+        if (
+            "/api/" in request.path
+            or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+            or "application/json" in (request.headers.get("Accept") or "")
+        ):
+            return jsonify({"ok": False, "error": message}), 403
+        flash(message, "danger")
+        return redirect(url_for("index"))
     os.makedirs("tasks/Jobs", exist_ok=True)
     os.makedirs(os.path.join(project_root, "tasks", "data"), exist_ok=True)
 
