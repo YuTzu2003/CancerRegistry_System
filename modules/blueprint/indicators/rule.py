@@ -8,6 +8,7 @@
 """
 
 from __future__ import annotations
+import re
 from datetime import date, datetime
 from typing import Any
 
@@ -37,7 +38,8 @@ def parse_date(value: Any) -> date | None:
         return value.date()
     if isinstance(value, date):
         return value
-    text = str(value).strip()
+    # Excel 的日期儲存格以文字讀入時，後面會多出時間，例如「2023-08-18 00:00:00」。
+    text = re.sub(r"[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?$", "", str(value).strip())
     digits = "".join(character for character in text if character.isdigit())
     if digits in INVALID_DATE_VALUES or len(digits) != 8:
         return None
@@ -179,8 +181,6 @@ def evaluate_rule(record: Record, rule: RuleConfig) -> bool:
         return preferred is not None and preferred in set(rule["values"])
 
     if operation == "stage_matches":
-        import re
-
         value = normalize_stage(record.get(rule["field"]))
         return value is not None and re.fullmatch(rule["pattern"], value) is not None
 

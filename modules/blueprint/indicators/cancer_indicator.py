@@ -171,7 +171,7 @@ ESOPHAGEAL_CANCER_RULES: dict[int, dict[str, Any]] = {
         "denominator": {
             "op": "all",
             "rules": [
-                {"op": "between", "field": "4.1.4", "min": 30, "max": 90},
+                {"op": "between", "field": "4.1.4", "min":20, "max": 90},
                 # 2E、2M 無法轉成整數，本來就不會符合 between；保留此規則以對應規格。
                 {"op": "text_not_in", "field": "4.1.4", "values": ["2E", "2M"]},
                 {"op": "first_char_in", "field": "3.6", "values": ["0"]},
@@ -237,7 +237,8 @@ ESOPHAGEAL_CANCER_RULES: dict[int, dict[str, Any]] = {
             "op": "all",
             "rules": [
                 {"op": "between", "field": "4.1.4", "min": 30, "max": 80},
-                {"op": "text_equals", "field": "2.2", "value": "01"},
+                # 用數字比對：檔案經 Excel 存檔後，「01」可能變成「1」。
+                {"op": "equals", "field": "2.2", "value": 1},
                 {
                     "op": "any",
                     "rules": [
@@ -340,7 +341,8 @@ for _number in (2, 3):
             {"op": "not_in", "field": "8.3", "values": [988]},
         ]},
         "numerator": (
-            {"op": "text_in", "field": "8.3", "values": ["000", "010", "020", "030", "040"]}
+            # 補滿三碼再比對：檔案經 Excel 存檔後，「010」可能變成「10」。
+            {"op": "zero_fill_text_in", "field": "8.3", "width": 3, "values": ["000", "010", "020", "030", "040"]}
             if _number == 2 else {"op": "equals", "field": "8.3", "value": 0}
         ),
     })
@@ -590,9 +592,11 @@ PANCREATIC_CANCER_RULES: dict[int, dict[str, Any]] = {
             ],
         },
         "numerator": {
-            "op": "greater_than_or_equal",
+            # 95～99 為顆數不詳等代碼，不是實際顆數，不算達到 12 顆。
+            "op": "between",
             "field": "2.14",
-            "value": 12,
+            "min": 12,
+            "max": 90,
         },
     },
     7: {
@@ -622,9 +626,15 @@ PANCREATIC_CANCER_RULES: dict[int, dict[str, Any]] = {
             ],
         },
         "numerator": {
-            "op": "date_after",
-            "start_field": "4.1.2",
-            "end_field": "4.3.4",
+            "op": "all",
+            "rules": [
+                {
+                    "op": "date_after",
+                    "start_field": "4.1.2",
+                    "end_field": "4.3.4",
+                },
+                {"op": "in", "field": "4.3.3", "values": [1, 2, 3, 9, 20, 21, 31]},
+            ],
         },
     },
     8: {

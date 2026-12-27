@@ -87,6 +87,11 @@ def create_app():
         "indicators.activate_indicators_source",
         "indicators.delete_indicators_source",
         "indicators.batch_delete_indicators_sources",
+        "indicators.indicator_announcements_page",
+        "indicators.list_indicator_announcements",
+        "indicators.compare_indicator_announcements",
+        "indicators.get_indicator_announcement_result",
+        "indicators.download_indicator_announcement_result",
     }
 
     @flask_app.before_request

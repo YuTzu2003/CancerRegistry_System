@@ -152,6 +152,7 @@
 <div class="page-head definition-page-head">
   <div><h1>指標資料維護</h1><p class="lead">查看與編輯指標定義，送審核准後即可用於分析。</p></div>
   <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-dark" href="{{ url_for('indicators.indicator_announcements_page') }}"><i class="bi bi-file-diff me-1" aria-hidden="true"></i>公告比對</a>
     <a class="btn btn-danger" href="{{ url_for('indicators.indicator_definition_review_page') }}">版本紀錄</a>
     <a id="backToIndicators" class="btn btn-outline-dark" href="{{ url_for('indicators.indicators') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回監測指標</a>
   </div>

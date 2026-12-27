@@ -4,3 +4,4 @@ from .data_gen import data_gen_bp
 from .dashboard import dashboard_bp
 
 from .indicators import indicators_bp
+from . import indicator_announcements

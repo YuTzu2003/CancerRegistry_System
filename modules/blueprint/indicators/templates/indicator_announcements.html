@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}指標公告比對｜癌症資料登記{% endblock %}
+{% block page_title %}指標公告比對{% endblock %}
+{% block extra_head %}
+<style>
+  .announce-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; }
+  .announce-head > div { flex:1 1 300px; }
+  .announce-inputs { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
+  .announce-input { padding:16px; border:1px solid var(--border); border-radius:8px; background:var(--gray-50); min-width:0; }
+  .announce-input .form-label { font-weight:600; }
+  .announce-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:16px; }
+  .announce-meta { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px 24px; margin-bottom:16px; }
+  .announce-meta p { margin:0 0 4px; overflow-wrap:anywhere; }
+  .announce-filters { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+  .announce-filter { border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); padding:8px 14px; }
+  .announce-filter strong { font-size:1.15rem; margin-left:6px; }
+  .announce-filter[aria-pressed="true"] { border-color:var(--text); box-shadow:0 0 0 1px var(--text); }
+  .announce-cancer { margin-top:20px; }
+  .announce-cancer > h3 { font-size:1rem; font-weight:700; margin:0 0 8px; }
+  .announce-item { border:1px solid var(--border); border-radius:8px; margin-top:8px; background:var(--surface); }
+  .announce-item > summary { cursor:pointer; padding:12px 16px; overflow-wrap:anywhere; }
+  .announce-item[open] > summary { border-bottom:1px solid var(--border); }
+  .announce-body { padding:4px 16px 16px; }
+  .announce-field { padding-top:14px; }
+  .announce-field + .announce-field { border-top:1px solid var(--border); margin-top:14px; }
+  .announce-field h4 { font-size:.95rem; font-weight:700; margin:0 0 8px; }
+  .announce-findings { margin:0 0 10px; padding-left:20px; }
+  .announce-texts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+  .announce-text { padding:10px 12px; border:1px solid var(--border); border-radius:6px; background:var(--gray-50); white-space:pre-wrap; overflow-wrap:anywhere; font-size:.9rem; line-height:1.7; }
+  .announce-text b { display:block; font-size:.8rem; color:var(--text-secondary, #64748b); }
+  .announce-text mark { padding:0 1px; border-radius:2px; color:inherit; background:#fecaca; }
+  .announce-text.is-new mark { background:#bbf7d0; }
+  .announce-status { display:inline-block; border-radius:999px; padding:2px 9px; font-weight:700; font-size:.8rem; margin-right:6px; }
+  .announce-status-rule { background:#fee2e2; color:#991b1b; }
+  .announce-status-judge { background:#fef3c7; color:#854d0e; }
+  .announce-status-match { background:#dcfce7; color:#166534; }
+  .announce-status-text, .announce-status-none { background:#e2e8f0; color:#475569; }
+  .announce-list { margin:0; padding-left:20px; }
+  .announce-list li { margin-top:6px; overflow-wrap:anywhere; }
+  .announce-history { width:100%; }
+  .announce-history td, .announce-history th { padding:8px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+  [data-theme="dark"] .announce-input, [data-theme="dark"] .announce-text { background:var(--surface); }
+  [data-theme="dark"] .announce-text mark { background:#7f1d1d; }
+  [data-theme="dark"] .announce-text.is-new mark { background:#14532d; }
+  @media (max-width: 767.98px) { .announce-inputs, .announce-texts { grid-template-columns:1fr; } }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head announce-head">
+  <div><h1>指標公告比對</h1><p class="lead">比對兩份「癌症診療核心測量指標」公告，並對照系統目前的指標規則。這裡只提供比對結果，不會修改指標定義。</p></div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('indicators.indicator_definitions_page') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回指標資料維護</a>
+</div>
+
+<div id="announcementCompare" data-status-labels='{{ status_labels|tojson }}'>
+  <section class="card-flat">
+    <div class="section-head"><h2>選擇公告</h2></div>
+    <div class="section-body">
+      <form id="announceForm">
+        <div class="announce-inputs">
+          {% for side, label in (('old', '舊公告'), ('new', '新公告')) %}
+          <div class="announce-input">
+            <label class="form-label" for="{{ side }}Announcement">{{ label }}</label>
+            <select id="{{ side }}Announcement" class="form-select"><option value="">上傳新的 PDF</option></select>
+            <div id="{{ side }}FileWrap" class="mt-2">
+              <input id="{{ side }}File" class="form-control" type="file" accept=".pdf,application/pdf" aria-label="上傳{{ label }} PDF">
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="announce-actions">
+          <button id="announceSubmit" type="submit" class="btn btn-dark">開始比對</button>
+          <span id="announceStatus" class="text-secondary" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section id="announceResult" class="card-flat" hidden>
+    <div class="section-head"><h2>比對結果</h2></div>
+    <div class="section-body" id="announceResultBody"></div>
+  </section>
+
+  <section id="announceHistory" class="card-flat" hidden>
+    <div class="section-head"><h2>先前的比對</h2></div>
+    <div class="section-body" style="overflow-x:auto"><table class="announce-history"><thead><tr><th>比對時間</th><th>公告</th><th>對照版本</th><th>結果</th><th></th></tr></thead><tbody id="announceHistoryBody"></tbody></table></div>
+  </section>
+</div>
+{% endblock %}
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/indicators/indicator_announcements.js') }}"></script>
+{% endblock %}
