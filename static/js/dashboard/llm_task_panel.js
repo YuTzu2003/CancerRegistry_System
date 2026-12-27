@@ -42,9 +42,10 @@
     const seconds = Math.max(0, Math.floor((end - start) / 1000));
     return seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   };
+  const narrativeStyle = (task) => String((value(task, 'AnalysisInfo') || {}).narrative_style || '');
   const visibleTasks = () => tasks.filter((task) => {
     const status = String(value(task, 'Status') || '');
-    const text = [value(task, 'DocumentLabel'), value(task, 'TaskTitle'), value(task, 'TaskID'), labels[status]].join(' ').toLocaleLowerCase();
+    const text = [value(task, 'DocumentLabel'), narrativeStyle(task), value(task, 'TaskTitle'), value(task, 'TaskID'), labels[status]].join(' ').toLocaleLowerCase();
     const statusMatches = filters.status === 'processing'
       ? ['queued', 'running', 'retrying'].includes(status)
       : !filters.status || status === filters.status;
@@ -66,6 +67,7 @@
     const yearTitle = info.year_title || '未記錄';
     const rows = [
       ['分析檔案', value(task, 'DocumentLabel') || '年報分析'],
+      ['敘述風格', narrativeStyle(task) || '未記錄'],
       ['任務狀態', statusText],
       ['建立時間', formatDate(value(task, 'CreatedAt'))],
       ['完成時間', value(task, 'CompletedAt') ? formatDate(value(task, 'CompletedAt')) : '尚未完成'],
@@ -91,7 +93,7 @@
       const status = String(value(task, 'Status') || 'queued'); const id = String(value(task, 'TaskID') || '');
       const elapsed = duration(value(task, 'CreatedAt'), ['completed', 'partial_failed', 'failed', 'cancelled'].includes(status) ? value(task, 'CompletedAt') : null);
       const progress = ['annual_report', 'comparison_report'].includes(value(task, 'TaskType')) ? `<span>中英敘述：${esc(value(task, 'ProgressCurrent') || 0)}/${esc(value(task, 'ProgressTotal') || 0)}</span>` : '';
-      return `<article class="llm-task-row"><label class="llm-task-select" aria-label="選取任務 ${esc(id)}"><input class="task-cb" type="checkbox" value="${esc(id)}"${selectedTaskIds.has(id) ? ' checked' : ''}></label><div class="llm-task-row__content"><div class="llm-task-row__heading"><h3>${esc(value(task, 'DocumentLabel') || '年報分析')}</h3></div><div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12px; margin-top:6px; color:var(--muted,#6b7280);"><span>建立時間：${esc(formatDate(value(task, 'CreatedAt')))}</span><span style="width:4px;height:4px;border-radius:50%;background:#d1d5db;flex-shrink:0;"></span><span>處理時間：${esc(elapsed)}</span><span style="width:4px;height:4px;border-radius:50%;background:#d1d5db;flex-shrink:0;"></span><span class="llm-task-status is-${esc(status)}">狀態：${esc(labels[status] || status)}</span>${progress}</div></div><div class="llm-task-side"><span class="llm-task-id">${esc(id.slice(-5))}</span><div class="llm-task-side__bottom"><div class="llm-task-row__actions"><button class="btn btn-sm btn-outline-dark llm-preview" type="button" data-id="${esc(id)}" data-type="${esc(value(task, 'TaskType'))}">預覽</button>${value(task, 'TaskType') === 'annual_report' && status === 'completed' ? `<button class="btn btn-sm btn-success llm-export" type="button" data-id="${esc(id)}">匯出</button>` : ''}<button class="btn btn-sm btn-danger llm-row-delete" type="button" data-id="${esc(id)}">刪除</button></div></div></div></article>`;
+      return `<article class="llm-task-row"><label class="llm-task-select" aria-label="選取任務 ${esc(id)}"><input class="task-cb" type="checkbox" value="${esc(id)}"${selectedTaskIds.has(id) ? ' checked' : ''}></label><div class="llm-task-row__content"><div class="llm-task-row__heading"><h3>${esc(value(task, 'DocumentLabel') || '年報分析')}${narrativeStyle(task) ? `<span class="llm-task-style">${esc(narrativeStyle(task))}</span>` : ''}</h3></div><div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:12px; margin-top:6px; color:var(--muted,#6b7280);"><span>建立時間：${esc(formatDate(value(task, 'CreatedAt')))}</span><span style="width:4px;height:4px;border-radius:50%;background:#d1d5db;flex-shrink:0;"></span><span>處理時間：${esc(elapsed)}</span><span style="width:4px;height:4px;border-radius:50%;background:#d1d5db;flex-shrink:0;"></span><span class="llm-task-status is-${esc(status)}">狀態：${esc(labels[status] || status)}</span>${progress}</div></div><div class="llm-task-side"><span class="llm-task-id">${esc(id.slice(-5))}</span><div class="llm-task-side__bottom"><div class="llm-task-row__actions"><button class="btn btn-sm btn-outline-dark llm-preview" type="button" data-id="${esc(id)}" data-type="${esc(value(task, 'TaskType'))}">預覽</button>${value(task, 'TaskType') === 'annual_report' && status === 'completed' ? `<button class="btn btn-sm btn-success llm-export" type="button" data-id="${esc(id)}">匯出</button>` : ''}<button class="btn btn-sm btn-danger llm-row-delete" type="button" data-id="${esc(id)}">刪除</button></div></div></div></article>`;
     }).join('');
     const emptyState = loadError && !tasks.length ? '<div class="llm-task-empty">暫時無法載入紀錄，請按「重新整理」再試。</div>' : displayed.length ? taskRows : `<div class="llm-task-empty">${tasks.length ? '找不到符合搜尋或狀態條件的任務。' : '目前尚無工作任務。'}</div>`;
     const pagination = `<nav class="llm-task-pagination" aria-label="年報分析紀錄分頁"><button id="btnPreviousTaskPage" class="llm-task-pagination__button" type="button"${currentPage === 0 || loadingPage ? ' disabled' : ''}>上一頁</button><p class="llm-task-pagination__current"><strong>第 ${currentPage + 1} 頁</strong></p><button id="btnNextTaskPage" class="llm-task-pagination__button" type="button"${!hasMoreTasks || loadingPage ? ' disabled' : ''}>下一頁</button></nav>`;

@@ -11,6 +11,7 @@ from modules.blueprint.dashboard.definition.histology_code_mapping import (
     resolve_histology_code,
     should_append_in_situ,
 )
+from modules.blueprint.dashboard.narrative_facts import round_half_up
 from modules.services.case_class_filter import exclude_case_class_h
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -335,10 +336,10 @@ def calculate_analyzable_confirmed_cases(df, cols):
         analyzable_confirmed_data["confirmed_count"] = confirmed_count
 
         if total_count > 0:
-            analyzable_confirmed_data["analyzable_percent"] = f"{round(analyzable_count / total_count * 100, 1):.1f}%"
+            analyzable_confirmed_data["analyzable_percent"] = f"{round_half_up(analyzable_count / total_count * 100):.1f}%"
 
         if analyzable_count > 0:
-            analyzable_confirmed_data["confirmed_percent"] = f"{round(confirmed_count / analyzable_count * 100, 1):.1f}%"
+            analyzable_confirmed_data["confirmed_percent"] = f"{round_half_up(confirmed_count / analyzable_count * 100):.1f}%"
 
     return analyzable_confirmed_data
 

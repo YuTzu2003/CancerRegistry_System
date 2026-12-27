@@ -938,12 +938,12 @@
         male: {
           count: comparisonNumber(source.male_count),
           median_age: source.male ?? null,
-          male_to_female_ratio: source.male_ratio ?? '0.00'
+          // 性別比固定以女性為 1；女性為 0 時無法計算。
+          sex_ratio_male_to_female_1: comparisonNumber(source.female_count) > 0 ? (source.male_ratio ?? null) : null
         },
         female: {
           count: comparisonNumber(source.female_count),
-          median_age: source.female ?? null,
-          female_to_male_ratio: source.female_ratio ?? '0.00'
+          median_age: source.female ?? null
         },
         total: { median_age: source.total ?? null }
       };

@@ -140,6 +140,16 @@ def _bilingual_progress(inputs, outputs):
     })
 
 
+def _finished_outputs(outputs, custom_ids, *, require_bilingual=False):
+    """Keep one usable result per item, so that an interrupted task continues where it stopped."""
+    finished = {}
+    for entry in outputs:
+        result = entry.get('result') or {}
+        if _has_bilingual_insights(result) if require_bilingual else result.get('success'):
+            finished[entry.get('custom_id')] = entry
+    return [finished[custom_id] for custom_id in dict.fromkeys(custom_ids) if custom_id in finished]
+
+
 def _batched_task_status(inputs, outputs, expected_ids=None, *, require_bilingual=False):
     expected_ids = expected_ids or [entry.get('custom_id') for entry in inputs]
     output_ids = [entry.get('custom_id') for entry in outputs]
@@ -249,9 +259,20 @@ def _analysis_item_label(item):
     return f'{system} 期別與手術術式'.strip()
 
 
+# Same wording as the 敘述風格 menu on the report pages.
+_STYLE_LABELS = {'balanced': '平穩客觀', 'formal': '正式報告', 'concise': '精簡摘要'}
+
+
+def _style_label(payload, items):
+    modes = [item.get('mode_ai') for item in items if isinstance(item, dict) and item.get('mode_ai')]
+    modes = modes or [payload.get('mode_ai')]
+    return '、'.join(dict.fromkeys(_STYLE_LABELS[mode] for mode in modes if mode in _STYLE_LABELS))
+
+
 def _analysis_info(payload):
     items = payload.get('items') if isinstance(payload.get('items'), list) else []
     return {
+        'narrative_style': _style_label(payload, items),
         'year_title': str(payload.get('year_title') or ''),
         'cancer_title': str(payload.get('cancer_title') or ''),
         'analysis_items': [
@@ -455,6 +476,18 @@ def process_next_llm_task(worker_id):
             retry_path = _dir(task_type, task_id) / 'retry.jsonl'
             retrying = retry_path.exists()
             requests = _rows(task_type, task_id, 'retry.jsonl' if retrying else 'input.jsonl')
+            saved = [] if retrying else _rows(task_type, task_id, 'output.jsonl')
+            if saved:
+                # The worker was stopped during this task, for example by closing the terminal.
+                finished = _finished_outputs(
+                    saved, [request.get('custom_id') for request in requests],
+                    require_bilingual=task_type in {'annual_report', 'comparison_report'},
+                )
+                _rewrite(task_type, task_id, 'output.jsonl', finished)
+                _set_progress(task_type, task_id, len(finished))
+                finished_ids = {entry['custom_id'] for entry in finished}
+                requests = [request for request in requests if request.get('custom_id') not in finished_ids]
+                logging.info("LLM task %s continues after %s finished item(s)", task_id, len(finished))
             for request in requests:
                 if _is_cancelled(task_id):
                     return {'task_id': task_id, 'status': 'cancelled'}

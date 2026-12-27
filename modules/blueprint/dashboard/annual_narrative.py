@@ -1,6 +1,17 @@
 """Deterministic narratives from the values already used by annual-report tables."""
+import re
+
+from modules.blueprint.dashboard.narrative_facts import share
 
 # Match the labels in DashboardRenderer.renderDiagnosisClassificationTable.
+# Same definitions as the case class table (annual_report_renderer.js).
+CLASS_NAMES = {
+    '0': ('本院診斷，未於本院接受首次治療', 'Diagnosed at our hospital, no first course treatment at our hospital'),
+    '1': ('本院診斷，並於本院接受全部或部分首次治療', 'Diagnosed and first course treatment at our hospital'),
+    '2': ('他院診斷，於本院接受全部或部分首次治療', 'Diagnosed elsewhere, first course treatment at our hospital'),
+    '3': ('他院診斷，未於本院接受首次治療，或因復發/持續癌症問題至本院就診',
+          'Diagnosed elsewhere, no first course treatment at our hospital'),
+}
 _CLASS_DETAILS = {
     '0_1_0': ('治療前死亡或病危', 'Died or critically ill before treatment'),
     '0_1_2': ('他院首次療程/本院僅提供諮詢', 'First course treatment elsewhere / Consultation only'),
@@ -31,6 +42,10 @@ _CLASS_DETAILS = {
 # Balanced style shows the top-N rows; concise shows only ties at the maximum;
 # formal shows every row supplied.
 _BALANCED_TOP_N = 3
+# Naming more tied runners-up than this would turn the sentence back into a list.
+_MAX_NAMED_RUNNERS_UP = 4
+# What the rows of a stage cross-tabulation stand for.
+_ROW_SUBJECTS = {'手術術式': ('手術術式', 'procedure'), '首次療程': ('首次療程', 'first course of treatment')}
 
 
 def _number(value):
@@ -62,13 +77,92 @@ def _select_rows(rows, count_key, style):
     return sorted_rows[:_BALANCED_TOP_N]
 
 
+def _join(labels, language, gap=''):
+    if len(labels) == 1:
+        return labels[0]
+    if language == 'zh':
+        return '、'.join(labels[:-1]) + '及' + gap + labels[-1]
+    # Histology names contain commas ("Carcinoma, NOS"), so separate them clearly.
+    separator = '; ' if any(',' in label for label in labels) else ', '
+    return separator.join(labels[:-1]) + (separator if separator == '; ' else ' ') + 'and ' + labels[-1]
+
+
+def age_labels(label, gap=''):
+    """Return the Chinese and English wording of an age band such as 50-54 or >=85."""
+    text = str(label).strip().rstrip('歲').strip()
+    match = re.fullmatch(r'(>=|≧|≥|<=|≦|≤)\s*(\d+)', text)
+    if not match:
+        return f'{text}{gap}歲', f'{text} years'
+    if match.group(1) in ('>=', '≧', '≥'):
+        return f'{match.group(2)}{gap}歲以上', f'{match.group(2)} years and older'
+    return f'{match.group(2)}{gap}歲以下', f'{match.group(2)} years and younger'
+
+
+def stage_labels(label, gap=''):
+    """Add the stage wording to codes such as IIA; keep names such as Limited as is."""
+    text = str(label).strip()
+    if re.fullmatch(r'(?:0|IV|I{1,3}|[1-4]|[A-D])[A-Z0-9]*', text):
+        return f'{text}{gap}期', f'stage {text}'
+    return text, text
+
+
+def describe_ranking(rows, style='balanced', gap='', total=None):
+    """Describe the largest groups, and the runners-up unless the style is concise.
+
+    ``rows`` holds (Chinese label, English label, count).  Ties are always kept.
+    ``total`` adds each group's share, except in the concise style.
+    ``gap`` is the spacing the surrounding Chinese text puts around numbers.
+    Returns a Chinese and an English clause without closing punctuation, or two
+    empty strings when no group has a case.
+    """
+    ranked = sorted(((zh, en, _number(count)) for zh, en, count in rows if _number(count) > 0),
+                    key=lambda row: -row[2])
+    if not ranked:
+        return '', ''
+
+    def tier(count):
+        return [row for row in ranked if row[2] == count]
+
+    def names(group):
+        return _join([row[0] for row in group], 'zh', gap), _join([row[1] for row in group], 'en')
+
+    def amount(count, tied):
+        cases = 'case' if count == 1 else 'cases'
+        zh = f'{"各" + gap if tied else ""}{count}{gap}例'
+        en = f'{count} {cases}{" each" if tied else ""}'
+        if total and style != 'concise':
+            percentage = share(count, total)
+            zh += f'，{"各" if tied else ""}占{gap}{percentage}'
+            en += f', {percentage}{" each" if tied else ""}'
+        return zh, en
+
+    top = tier(ranked[0][2])
+    tied = len(top) > 1
+    (zh_names, en_names), (zh_count, en_count) = names(top), amount(top[0][2], tied)
+    if len(ranked) == 1:
+        return (f'有個案的組別僅{gap}{zh_names}（{zh_count}）', f'the only group with cases was {en_names} ({en_count})')
+    if len(top) == len(ranked):
+        return f'{zh_names}個案數相同（{zh_count}）', f'{en_names} had equal counts ({en_count})'
+    zh = f'以{gap}{zh_names}個案數{"並列" if tied else ""}最多（{zh_count}）'
+    en = f'the largest {"groups were" if tied else "group was"} {en_names} ({en_count})'
+    if style == 'concise':
+        return zh, en
+    second = tier(ranked[len(top)][2])
+    zh_count, en_count = amount(second[0][2], len(second) > 1)
+    if len(second) > _MAX_NAMED_RUNNERS_UP:
+        return (f'{zh}，其次有{gap}{len(second)}{gap}組並列（{zh_count}）',
+                f'{en}, followed by {len(second)} tied groups ({en_count})')
+    zh_names, en_names = names(second)
+    return f'{zh}，其次為{gap}{zh_names}（{zh_count}）', f'{en}, followed by {en_names} ({en_count})'
+
+
 def build_annual_narrative(field, summary, source, style='balanced'):
     """Return bilingual table-bound text, or None for an unsupported report.
 
     No language model is allowed to rewrite these factual sentences.  The three
-    styles share the same facts but differ in verbosity: concise lists only the
-    top (ties kept), balanced lists the top three, formal lists every row and
-    adds exclusion / table-row detail.
+    styles share the same facts but differ in verbosity: concise names only the
+    largest group (ties kept), balanced adds the runners-up, and formal adds
+    exclusion / table-row detail.
     """
     summary = summary if isinstance(summary, dict) else {}
     source = source if isinstance(source, dict) else {}
@@ -92,14 +186,15 @@ def build_annual_narrative(field, summary, source, style='balanced'):
             zh.append('年齡組別人數：' + '、'.join(f'{g.get("label")}歲 {g.get("total_count")}例' for g in shown))
             en.append('Age groups (years): ' + '; '.join(f'{g.get("label")}: {g.get("total_count")} cases' for g in shown))
     elif kind == 'histology_distribution':
-        rows = [r for r in summary.get('rows', []) if _number(r.get('count')) > 0]
         total = _number(summary.get('total_count'))
         zh.append(f'本組織型態表共{total}例')
         en.append(f'This histology table includes {total} cases')
-        shown = _select_rows(rows, 'count', style)
-        if shown:
-            zh.append('組織型態：' + '、'.join(f'{r.get("label")} {r.get("count")}例' for r in shown))
-            en.append('Histology: ' + '; '.join(f'{r.get("label")}: {r.get("count")} cases' for r in shown))
+        rank_zh, rank_en = describe_ranking([
+            (str(r.get('label') or r.get('code') or ''), str(r.get('label_en') or r.get('label') or r.get('code') or ''), r.get('count')) for r in summary.get('rows', [])
+        ], style, total=total)
+        if rank_zh:
+            zh.append('組織型態方面，' + rank_zh)
+            en.append('By histology, ' + rank_en)
     elif kind in ('stage_distribution', 'stage_treatment_distribution'):
         included = _number(summary.get('included_count'))
         analyzable = _number(summary.get('analyzable_count'))
@@ -110,7 +205,7 @@ def build_annual_narrative(field, summary, source, style='balanced'):
             en.append(f'This table has {analyzable} analyzable cases')
         if style != 'concise' and 'excluded_unknown' in summary and 'excluded_not_applicable' in summary:
             zh.append(f'分期不明{unknown}例、不適用{na}例')
-            en.append(f'{unknown} cases have unknown stage; {na} have non-applicable stage')
+            en.append(f'{unknown} {"case has" if unknown == 1 else "cases have"} unknown stage; {na} {"has" if na == 1 else "have"} non-applicable stage')
         zh.append(f'納入本表{included}例')
         en.append(f'{included} cases were included in this table')
         if style == 'formal':
@@ -118,20 +213,27 @@ def build_annual_narrative(field, summary, source, style='balanced'):
                 if _number(summary.get(key)):
                     zh.append(f'{label}{_number(summary[key])}例')
                     en.append(f'{label_en}: {_number(summary[key])} cases')
-        stage_rows = [{'label': str(k), 'count': _number(v)} for k, v in (summary.get('column_totals') or {}).items() if _number(v) > 0]
-        shown_stages = _select_rows(stage_rows, 'count', style)
-        if shown_stages:
-            zh.append('期別人數：' + '、'.join(f'{s["label"]} {s["count"]}例' for s in shown_stages))
-            en.append('Stage counts: ' + '; '.join(f'{s["label"]}: {s["count"]}' for s in shown_stages))
+        rank_zh, rank_en = describe_ranking([
+            (*stage_labels(label), count) for label, count in (summary.get('column_totals') or {}).items()
+        ], style, total=included)
+        if rank_zh:
+            zh.append('期別方面，' + rank_zh)
+            en.append('By stage, ' + rank_en)
         elif not included:
             zh.append('本表無納入個案')
             en.append('No cases were included in this table')
         # Age/sex/treatment cross-tabulations: report their exact row totals;
         # do not infer new age bands, subgroup percentages, or treatment meanings.
-        table_rows = [r for r in summary.get('rows', []) if r.get('label') and _number(r.get('row_total')) > 0]
-        if style == 'formal' and table_rows:
-            zh.append('表列組別人數：' + '、'.join(f'{r["label"]} {r["row_total"]}例' for r in table_rows))
-            en.append('Table row counts: ' + '; '.join(f'{r["label"]}: {r["row_total"]}' for r in table_rows))
+        rank_zh, rank_en = describe_ranking([
+            # "TURP+荷爾蒙及手術" names two treatments; "TURP、荷爾蒙及手術" could be read as three.
+            (str(r['label']).replace('、', '+') if '首次療程' in str(field) else str(r['label']),
+             str(r.get('label_en') or r['label']), r.get('row_total')) for r in summary.get('rows', []) if r.get('label')
+        ], style, total=included)
+        if rank_zh and (style == 'formal' or kind == 'stage_treatment_distribution'):
+            # Every style names the leading treatments or procedures; they are what the table is about.
+            subject_zh, subject_en = next((names for part, names in _ROW_SUBJECTS.items() if part in str(field)), ('表列組別', 'table row'))
+            zh.append(f'{subject_zh}方面，{rank_zh}')
+            en.append(f'By {subject_en}, {rank_en}')
     elif field == '癌症登記可分析個案與確診個案' and 'total_count' in source:
         total, analyzable, confirmed = (_number(source.get(k)) for k in ('total_count', 'analyzable_count', 'confirmed_count'))
         zh.append(f'癌症總數{total}例，可分析個案{analyzable}例，顯微鏡檢確診個案{confirmed}例')

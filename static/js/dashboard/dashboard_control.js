@@ -1736,12 +1736,13 @@ function initDashboardControl() {
                               female_count: femaleCount,
                               male_median_age: maleCount > 0 ? (source.male ?? null) : null,
                               female_median_age: femaleCount > 0 ? (source.female ?? null) : null,
-                              male_to_female_ratio: source.male_ratio ?? '0.00',
-                              female_to_male_ratio: source.female_ratio ?? '0.00'
+                              // 性別比固定以女性為 1；女性為 0 時無法計算。
+                              sex_ratio_male_to_female_1: femaleCount > 0 ? (source.male_ratio ?? null) : null
                           };
                       } else if (fieldKey === '組織型態分佈' && Array.isArray(source)) {
                           const rows = source.map((row) => ({
                               label: row?.name || row?.code || '',
+                              label_en: row?.name_en || row?.name || row?.code || '',
                               code: row?.code || '',
                               count: annualNumber(row?.count)
                           }));
@@ -1869,6 +1870,7 @@ function initDashboardControl() {
                               addItem(reportEntry, '組織型態分佈', validHistology.map(item => ({
                                   code: item.code,
                                   name: item.name,
+                                  name_en: item.name_en,
                                   count: item.count,
                                   percentage: total > 0 ? `${(Number(item.count || 0) / total * 100).toFixed(1)}%` : '0.0%'
                               })), ['組織型態', '個案數']);
@@ -1959,6 +1961,7 @@ function initDashboardControl() {
                                       return {
                                           code: item.code,
                                           name: item.name,
+                                          name_en: item.name_en,
                                           count: item.count,
                                           percentage: pct
                                       };

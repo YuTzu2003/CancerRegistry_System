@@ -1,6 +1,7 @@
 import re
 import pandas as pd
 from modules.services.db import get_conn
+from modules.blueprint.dashboard.narrative_facts import round_half_up
 from modules.blueprint.dashboard.definition.stage_systems import (
     STAGE_SYSTEM_CANCER_KEYS,
     cancer_key_applies_to_stage_system,
@@ -671,7 +672,7 @@ def calculate_stage_first_course_distribution(cases, options, period_codes=None,
             "rows": treatment_rows,
             "totals": totals,
             "total_count": total_count,
-            "percentages": [round(value / total_count * 100, 1) if total_count else 0 for value in totals],
+            "percentages": [round_half_up(value / total_count * 100) if total_count else 0 for value in totals],
             "analyzable_count": int(stage_result.get("total_count", len(stage_result.get("rows", [])))),
             "included_count": total_count,
             "excluded_unknown": excluded_unknown,
@@ -798,7 +799,7 @@ def calculate_stage_surgery_distribution(cases, options, period_codes=None, manu
                 "system": system, "stage_mode": "detailed" if detailed else "summary",
                 "stage_columns": stage_columns, "rows": rows, "totals": totals,
                 "total_count": total_count,
-                "percentages": [round(value / total_count * 100, 1) if total_count else 0 for value in totals],
+                "percentages": [round_half_up(value / total_count * 100) if total_count else 0 for value in totals],
                 "analyzable_count": summary["analyzable_count"], "included_count": total_count,
                 "excluded_unknown": summary["excluded_unknown"],
                 "excluded_not_applicable": summary["excluded_not_applicable"],

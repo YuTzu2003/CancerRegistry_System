@@ -17,6 +17,15 @@ assert.equal(stage.excluded_not_applicable, 0);
 assert.equal(stage.percentage_denominator, 10);
 assert.deepEqual(stage.minimum_nonzero_stages.map(item => item.label), ['IVC', 'III']);
 
+// The narrative checks compare each age band with its own row.
+const stageByAge = build('AJCC Stage Distribution by Age Group', {
+  stage_labels: ['II', 'III'], stage_totals: [6, 3],
+  age_rows: [{ age: '50-54', values: [5, 2] }, { age: '≧85', values: [1, 1] }]
+}).verified_summary;
+assert.equal(stageByAge.summary_type, 'stage_distribution');
+assert.deepEqual(stageByAge.rows.map(row => [row.label, row.by_column]),
+  [['50-54', { II: 5, III: 2 }], ['≧85', { II: 1, III: 1 }]]);
+
 const median = build('年齡中位數', {
   male_count: 0, female_count: 1, total_age_count: 1, male: 0, female: 86, total: 86
 }).verified_summary;

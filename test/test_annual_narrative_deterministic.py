@@ -3,7 +3,9 @@ import re
 from pathlib import Path
 from unittest.mock import patch
 
-from modules.blueprint.dashboard.annual_narrative import _CLASS_DETAILS, build_annual_narrative
+from modules.blueprint.dashboard.annual_narrative import (
+    _CLASS_DETAILS, age_labels, build_annual_narrative, describe_ranking, stage_labels,
+)
 from modules.blueprint.dashboard.reply import get_chart_insight_logic
 
 
@@ -29,8 +31,34 @@ class AnnualNarrativeDeterministicTests(unittest.TestCase):
         result = build_annual_narrative('', summary, {}, 'formal')['zh-TW']
         self.assertIn('分期不明2例', result)
         self.assertIn('納入本表54例', result)
-        self.assertIn('35-39 1例', result)
+        self.assertIn('有個案的組別僅35-39（1例，占1.9%）', result)
         self.assertNotIn('未滿40', result)
+
+    def test_histology_and_treatment_describe_highlights(self):
+        histology = {'summary_type': 'histology_distribution', 'total_count': 40, 'rows': [
+            {'label': 'Squamous cell carcinoma, NOS', 'count': 30}, {'label': 'Verrucous carcinoma', 'count': 5},
+            {'label': 'Adenocarcinoma, NOS', 'count': 5}]}
+        result = build_annual_narrative('', histology, {})
+        self.assertIn('以Squamous cell carcinoma, NOS個案數最多（30例，占75.0%），'
+                      '其次為Verrucous carcinoma及Adenocarcinoma, NOS（各5例，各占12.5%）', result['zh-TW'])
+        self.assertIn('Verrucous carcinoma; and Adenocarcinoma, NOS (5 cases each, 12.5% each)', result['en'])
+        treatment = {'summary_type': 'stage_treatment_distribution', 'included_count': 12,
+                     'column_totals': {'II': 4, 'III': 8}, 'rows': [{'label': '手術', 'row_total': 9}, {'label': '放療', 'row_total': 3}]}
+        self.assertIn('期別方面，以III期個案數最多（8例，占66.7%），其次為II期（4例，占33.3%）', build_annual_narrative('', treatment, {})['zh-TW'])
+        self.assertIn('表列組別方面，以手術個案數最多（9例，占75.0%）', build_annual_narrative('', treatment, {}, 'formal')['zh-TW'])
+
+    def test_ranking_keeps_ties_and_does_not_become_a_list(self):
+        rows = [('甲', 'A', 8), ('乙', 'B', 8)] + [(str(i), str(i), 1) for i in range(6)]
+        zh, en = describe_ranking(rows)
+        self.assertEqual(zh, '以甲及乙個案數並列最多（各8例），其次有6組並列（各1例）')
+        self.assertEqual(en, 'the largest groups were A and B (8 cases each), followed by 6 tied groups (1 case each)')
+        self.assertEqual(describe_ranking([('甲', 'A', 0)]), ('', ''))
+
+    def test_open_ended_ages_and_named_stages_read_naturally(self):
+        self.assertEqual(age_labels('>=85'), ('85歲以上', '85 years and older'))
+        self.assertEqual(age_labels('≦19'), ('19歲以下', '19 years and younger'))
+        self.assertEqual(stage_labels('IIA2'), ('IIA2期', 'stage IIA2'))
+        self.assertEqual(stage_labels('Limited stage'), ('Limited stage', 'Limited stage'))
 
     def test_case_class_uses_correct_subclass_labels(self):
         source = {'total_count': 17, 'class0_total': 2, 'class1_total': 7,
