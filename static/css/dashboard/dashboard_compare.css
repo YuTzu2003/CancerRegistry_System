@@ -778,9 +778,6 @@ html[lang="en"] .compare-summary-range-gender-detail {
     display: flex;
     flex-direction: column;
 }
-.compare-stage-option-card > .d-flex {
-    margin-top: auto;
-}
 .compare-stage-option-card.is-disabled label,
 .compare-stage-option:disabled {
     color: var(--muted);
