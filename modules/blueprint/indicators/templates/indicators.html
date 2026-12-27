@@ -92,10 +92,10 @@
   [data-theme="dark"] .indicators-result-table td { border-color: var(--gray-300); }
   .indicators-report-card { background: var(--white); border: 1px solid var(--gray-300); border-radius: 8px; box-shadow: 0 .125rem .25rem rgba(0, 0, 0, .075); margin-top: 8px; padding: 24px; }
   .indicators-report-table-wrap { margin-bottom: 4px; overflow-x: auto; }
-  .indicators-result-table { background: var(--white); border-collapse: collapse; min-width: 1180px; text-align: center; width: 100%; }
+  .indicators-result-table { background: var(--white); border-collapse: collapse; font-size: 13px; min-width: 1180px; text-align: center; width: 100%; }
   .indicators-result-table th,
   .indicators-result-table td { border: 1px solid #111827; font-weight: 400; padding: 4px 8px; vertical-align: middle; }
-  .indicators-result-table caption { caption-side: top; color: #111827; font-size: 18px; font-weight: 500; padding-bottom: 4px; text-align: center; white-space: nowrap; }
+  .indicators-result-table caption { caption-side: top; color: #111827; font-size: 16px; font-weight: 500; padding-bottom: 4px; text-align: center; white-space: nowrap; }
   .indicators-result-table thead th { white-space: nowrap; }
   .indicators-result-table td:nth-child(3),
   .indicators-result-table td:nth-child(4),
@@ -109,7 +109,7 @@
   .indicator-kpi-card.is-success .indicator-kpi-head { background: #e8f6f5; }
   .indicator-kpi-card.is-warning { border-top-color: #b4232c; }
   .indicator-kpi-card.is-warning .indicator-kpi-head { background: #fdebec; }
-  .indicator-kpi-title { color: var(--gray-800); font-size: 14px; font-weight: 700; min-width: 0; }
+  .indicator-kpi-title { color: var(--gray-800); font-size: 13px; font-weight: 700; min-width: 0; }
   .indicator-applicability-note { color: #b4232c; display: block; font-size: 11px; font-weight: 700; margin-top: 3px; }
   .indicator-kpi-title .indicator-applicability-note { display: inline; margin-left: 6px; margin-top: 0; }
   .indicator-kpi-meta { align-items: center; color: var(--gray-700); display: flex; flex: 0 0 auto; font-size: 12px; gap: 14px; white-space: nowrap; }
@@ -123,9 +123,10 @@
   .indicator-kpi-body { padding: 5px 12px 3px; }
   .indicator-kpi-gauge { height: 84px; width: 100%; }
   .indicators-chart-heading { color: #111827; margin: 16px 0 6px; text-align: center; }
-  .indicators-chart-title { font-size: 18px; font-weight: 700; }
+  .indicators-chart-title { font-size: 16px; font-weight: 700; }
   .indicators-chart-source { color: var(--gray-500); font-size: 12px; font-weight: 400; }
-  .indicators-chart-caption { color: #111827; font-weight: 500; margin-top: 8px; text-align: center; }
+  .indicators-report-card .small { font-size: 12px; }
+  .indicators-chart-caption { color: #111827; font-size: 13px; font-weight: 500; margin-top: 8px; text-align: center; }
   .indicators-ai-narrative { background: rgba(209, 231, 221, .5); border: 1px solid #a3cfbb; border-radius: 7px; margin-top: 16px; padding: 16px; }
   .indicators-ai-narrative-head { align-items: center; display: flex; justify-content: space-between; margin-bottom: 8px; }
   .indicators-ai-narrative-title { color: #212529; font-size: 14px; font-weight: 700; margin: 0; }
@@ -2103,7 +2104,7 @@
       return `<div class="indicators-cancer-panel" data-indicators-cancer-panel="${escapeHtml(cancerKey)}"><div class="indicators-report-card mb-4">
         ${warnings}
         ${calculationNotice}
-        <div class="indicators-report-table-wrap"><table class="indicators-result-table"><caption>表、${escapeHtml(startSelect.value)}–${escapeHtml(endSelect.value)}年${escapeHtml(cancerName)}監測指標表<br><span class="text-muted fw-normal" style="font-size: 0.85em;">資料來源：癌症登記資料庫${report.rule_version?.name || report.oral_rule_version_name ? `；指標定義：${escapeHtml(report.rule_version?.name || report.oral_rule_version_name)}` : ''}</span></caption><thead><tr><th>癌別</th><th>指標編號</th><th>指標名稱</th><th>分子定義</th><th>分母定義</th><th>分子件數</th><th>分母件數</th><th>監測結果(%)</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="indicators-report-table-wrap"><table class="indicators-result-table"><caption>表、${escapeHtml(startSelect.value)}–${escapeHtml(endSelect.value)}年${escapeHtml(cancerName)}監測指標表<br><span class="text-muted fw-normal" style="font-size: 12px;">資料來源：癌症登記資料庫${report.rule_version?.name || report.oral_rule_version_name ? `；指標定義：${escapeHtml(report.rule_version?.name || report.oral_rule_version_name)}` : ''}</span></caption><thead><tr><th>癌別</th><th>指標編號</th><th>指標名稱</th><th>分子定義</th><th>分母定義</th><th>分子件數</th><th>分母件數</th><th>監測結果(%)</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="small text-secondary mb-3">符合年度與癌別 共 ${Number(report.input_count || 0).toLocaleString()} 筆；排除 Class 0 或 Class 3 共 ${classExclusionCount.toLocaleString()} 筆、跨院治療個案 共 ${crossHospitalCount.toLocaleString()} 筆、AJCC期別不明 共 ${ajccUnknownCount.toLocaleString()} 筆、AJCC期別不適用 共 ${ajccNotApplicableCount.toLocaleString()} 筆、${duplicateSummary}；<span class="text-danger">最終納入 ${Number(report.included_count || 0).toLocaleString()} 筆</span></div>
         <div class="indicators-chart-heading">
           <div class="indicators-chart-title">${escapeHtml(startSelect.value)}–${escapeHtml(endSelect.value)}年${escapeHtml(cancerName)}監測指標分析圖</div>
@@ -2113,7 +2114,7 @@
         <div class="indicators-chart" data-indicators-chart="${reportIndex}" role="img" aria-label="${escapeHtml(cancerName)}監測指標分析圖"></div>
         <div class="indicators-chart-caption">
           <div>圖、${escapeHtml(startSelect.value)}–${escapeHtml(endSelect.value)}年${escapeHtml(cancerName)}監測指標分析圖</div>
-          <div class="text-muted fw-normal" style="font-size: 0.85em;">資料來源：癌症登記資料庫</div>
+          <div class="text-muted fw-normal" style="font-size: 12px;">資料來源：癌症登記資料庫</div>
         </div>
         ${narrative}
       </div></div>`;

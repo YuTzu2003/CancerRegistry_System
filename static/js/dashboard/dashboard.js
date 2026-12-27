@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var myHistChart = echarts.init(histChartDom);
         window.dashboardHistologyChartInstance = myHistChart;
         var histOption = {
-          title: { text: window.DashboardRenderer.t('histologyDistribution'), subtext: window.DashboardRenderer.t('source'), left: 'center', textStyle: { fontSize: 18, fontWeight: 'bold' } },
+          title: { text: window.DashboardRenderer.t('histologyDistribution'), subtext: window.DashboardRenderer.t('source'), left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
           tooltip: { 
             trigger: 'axis', 
             axisPointer: { type: 'shadow' },
@@ -670,7 +670,10 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         window.DashboardRenderer.rerenderDashboardLanguage();
     }
-    const captureChartImage = async (chart, optionOverrides = {}) => {
+    // A4 橫式報表的可用寬度（px）。圖表照這個寬度重畫，放進報表才不會被縮小，
+    // 圖內的標題、資料來源等字級才會與表格一致。
+    const EXPORT_CHART_WIDTH = 1047;
+    const captureChartImage = async (chart, optionOverrides = {}, { keepHeight = false } = {}) => {
             const chartDom = chart?.getDom?.();
             const originalDomStyle = chartDom ? {
                 width: chartDom.style.width,
@@ -686,21 +689,28 @@ document.addEventListener('DOMContentLoaded', function() {
                     chartDom?.closest?.('.chart-pane')?.getBoundingClientRect?.().width || 0
                 );
                 const currentWidth = Number(chart?.getWidth?.() || 0);
-                const width = Math.max(1100, Math.round(measuredWidth || currentWidth || 0));
+                const width = EXPORT_CHART_WIDTH;
+                const sourceWidth = Math.max(width, measuredWidth || currentWidth || 0);
                 const measuredHeight = Math.max(
                     chartDom?.getBoundingClientRect?.().height || 0,
                     Number(chart?.getHeight?.() || 0),
                     380
                 );
-                return { width, height: Math.round(measuredHeight) };
+                // 組織型態圖的高度取決於列數，列數多時維持原高；其餘依寬度等比例縮放並限制在一頁內。
+                const height = keepHeight
+                    ? (measuredHeight > 450 ? measuredHeight : 360)
+                    : Math.min(580, Math.max(300, measuredHeight * width / sourceWidth));
+                return { width, height: Math.round(height) };
             };
+            // 只量一次：重畫後再量會把已縮小的高度又縮一次。
+            const captureSize = getCaptureSize();
 
             const resizeForCapture = () => {
                 if (!chartDom) {
                     chart.resize();
                     return;
                 }
-                const { width, height } = getCaptureSize();
+                const { width, height } = captureSize;
                 chartDom.style.width = `${width}px`;
                 chartDom.style.minWidth = `${width}px`;
                 chartDom.style.height = `${height}px`;
@@ -768,7 +778,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const canvas = document.createElement('canvas');
             const context = canvas.getContext('2d');
             const horizontalPadding = 64;
-            const topPadding = 36;
+            const topPadding = 8;
             const maxTextWidth = image.width - horizontalPadding * 2;
             const wrapText = (text, font, maxWidth) => {
                 context.font = font;
@@ -787,18 +797,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (line) lines.push(line);
                 return lines;
             };
-            // ECharts 以 pixelRatio 2 匯出，因此外加文字也使用兩倍字級，縮入報表後才會與既有主題一致。
-            const captionFont = 'bold 28px sans-serif';
-            const noteFont = '32px sans-serif';
+            // 圖片放進 A4 橫式報表時會縮成可用寬度 1047px；依此反推字級，
+            // 印出來的圖說為 13px、註解為 12px，與網頁及報表其他文字相同。
+            const printScale = image.width / EXPORT_CHART_WIDTH;
+            const captionFont = `bold ${13 * printScale}px sans-serif`;
+            const noteFont = `${12 * printScale}px sans-serif`;
             const captionLines = wrapText(captionText, captionFont, maxTextWidth);
             const noteLines = wrapText(noteText, noteFont, maxTextWidth);
-            const captionLineHeight = 40;
-            const noteLineHeight = 46;
-            const annotationHeight = 22
+            const captionLineHeight = 19 * printScale;
+            const noteLineHeight = 18 * printScale;
+            const annotationHeight = 4
                 + captionLines.length * captionLineHeight
-                + (captionLines.length && noteLines.length ? 12 : 0)
+                + (captionLines.length && noteLines.length ? 6 : 0)
                 + noteLines.length * noteLineHeight
-                + 28;
+                + 8;
 
             canvas.width = image.width;
             canvas.height = image.height + topPadding + annotationHeight;
@@ -806,7 +818,7 @@ document.addEventListener('DOMContentLoaded', function() {
             context.fillRect(0, 0, canvas.width, canvas.height);
             context.drawImage(image, 0, topPadding);
 
-            let y = topPadding + image.height + 22;
+            let y = topPadding + image.height + 4;
             context.fillStyle = '#111827';
             context.textBaseline = 'top';
             context.textAlign = 'center';
@@ -815,7 +827,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 context.fillText(line, canvas.width / 2, y);
                 y += captionLineHeight;
             });
-            if (captionLines.length && noteLines.length) y += 12;
+            if (captionLines.length && noteLines.length) y += 6;
             context.textAlign = 'center';
             context.font = noteFont;
             noteLines.forEach(line => {
@@ -1096,7 +1108,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         if (!sharedChartImages[chartImageKey]) {
                             sharedChartImages[chartImageKey] = await captureChartImage(
                                 window.dashboardHistologyChartInstance,
-                                { title: { show: false }, xAxis: { name: '' } }
+                                { title: { show: false }, xAxis: { name: '' } },
+                                { keepHeight: true }
                             );
                         }
                     } else if (paneId === 'chartPane-DiagnosisClassification' && window.DashboardRenderer && window.DashboardRenderer.classificationChartInst) {
@@ -1159,14 +1172,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const collectAllReportExportData = async (sharedChartImages = {}, options = {}) => {
         const reports = Array.isArray(window.dashboardReportEntries) ? window.dashboardReportEntries : [];
-        if (reports.length < 2 || typeof window.dashboardSetActiveReport !== 'function') {
+        const canSwitchReport = typeof window.dashboardSetActiveReport === 'function';
+        // 只有一個癌別時也要帶癌別名稱，匯出頁與報表標題才看得出是哪個癌別。
+        if (!reports.length || (reports.length > 1 && !canSwitchReport)) {
             return collectExportData(sharedChartImages, options);
         }
 
         const originalReportKey = window.dashboardActiveCancerKey || reports[0]?.key;
         const allExportData = [];
         for (const report of reports) {
-            await window.dashboardSetActiveReport(report.key);
+            if (canSwitchReport) await window.dashboardSetActiveReport(report.key);
             const language = window.DashboardI18n?.getLanguage() || 'zh-TW';
             const translations = window.dashboardCancerNameTranslations || {};
             // Use the report's own bilingual title instead of the currently
@@ -1186,7 +1201,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
             allExportData.push(...reportExportData);
         }
-        await window.dashboardSetActiveReport(originalReportKey);
+        if (canSwitchReport) await window.dashboardSetActiveReport(originalReportKey);
         return allExportData;
     };
 
@@ -1359,7 +1374,7 @@ window.DashboardRenderer.t = function(key, options) {
 
 
 window.DashboardRenderer.sourceLine = function() {
-    return `<br><span class="text-muted fw-normal" style="font-size: 0.85em;">${this.t('source')}</span>`;
+    return `<br><span class="text-muted fw-normal" style="font-size: 12px;">${this.t('source')}</span>`;
 };
 
 
@@ -1447,7 +1462,7 @@ window.DashboardRenderer.getGenderAgeChartOption = function(genderAgeData) {
             subtext: this.t('source'),
             left: 'center',
             top: 0,
-            textStyle: { fontSize: 18, fontWeight: 'bold' },
+            textStyle: { fontSize: 16, fontWeight: 'bold' },
             subtextStyle: { fontSize: 12 }
           },
           tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
@@ -1561,7 +1576,7 @@ window.DashboardRenderer.renderDiagnosisClassificationChart = function(chartData
                 text: chartTitle,
                 subtext: this.t('source'),
                 left: 'center',
-                textStyle: {fontSize: 18,fontWeight: 'bold',color: '#333'}
+                textStyle: {fontSize: 16,fontWeight: 'bold',color: '#333'}
             },
             toolbox: {
                 show: true,
@@ -1591,7 +1606,7 @@ window.DashboardRenderer.renderDiagnosisClassificationChart = function(chartData
             grid: {
                 left: '3%',
                 right: `${legendTextWidth + 75}px`,
-                top: '15%',
+                top: 68,
                 bottom: '3%',
                 containLabel: true
             },
@@ -1962,7 +1977,7 @@ window.DashboardRenderer.renderStageDistributionReport = function(stageData, yea
                     text: this.t('stageChartTitle', titleOptions),
                     subtext: data.is_preview ? this.t('stagePreview') : this.t('source'),
                     left: 'center',
-                    textStyle: { fontSize: 18, fontWeight: 'bold' }
+                    textStyle: { fontSize: 16, fontWeight: 'bold' }
                 },
                 tooltip: {
                     trigger: 'axis',
@@ -2129,7 +2144,7 @@ window.DashboardRenderer.renderStageSexReport = function(stageData, yearTitle, c
                     text: this.t('stageSexChartTitle', titleOptions),
                     subtext: data.is_preview ? this.t('stagePreview') : this.t('source'),
                     left: 'center',
-                    textStyle: { fontSize: 18, fontWeight: 'bold' }
+                    textStyle: { fontSize: 16, fontWeight: 'bold' }
                 },
                 tooltip: {
                     trigger: 'axis',
@@ -2306,7 +2321,7 @@ window.DashboardRenderer.renderStageAgeReport = function(stageData, yearTitle, c
                     text: this.t('stageAgeChartTitle', titleOptions),
                     subtext: data.is_preview ? this.t('stagePreview') : this.t('source'),
                     left: 'center',
-                    textStyle: { fontSize: 18, fontWeight: 'bold' }
+                    textStyle: { fontSize: 16, fontWeight: 'bold' }
                 },
                 tooltip: {
                     trigger: 'axis',
@@ -2777,7 +2792,7 @@ window.DashboardRenderer.renderSurvivalChart = function(survivalData, yearTitle,
         window.dashboardSurvivalChartInstance.setOption({
             animation: false,
             color: colors,
-            title: { text: title, subtext: this.t('source'), left: 'center', textStyle: { fontSize: 18, fontWeight: 'bold' } },
+            title: { text: title, subtext: this.t('source'), left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
             tooltip: {
                 trigger: 'item',
                 formatter: params => {
@@ -3023,7 +3038,7 @@ window.DashboardRenderer.updateHistologyChart = function(histologyData, noDataRe
         if (categories.length === 0) {
             if (chartDom) chartDom.style.height = '450px';
             window.dashboardHistologyChartInstance.setOption({
-                title: { text: chartTitle, subtext: this.t('source'), left: 'center', textStyle: { fontSize: 18, fontWeight: 'bold' } },
+                title: { text: chartTitle, subtext: this.t('source'), left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
                 tooltip: { show: false },
                 toolbox: { show: false },
                 xAxis: { show: false, data: [] },
@@ -3051,7 +3066,7 @@ window.DashboardRenderer.updateHistologyChart = function(histologyData, noDataRe
                 text: chartTitle,
                 subtext: this.t('source'),
                 left: 'center',
-                textStyle: { fontSize: 18, fontWeight: 'bold' }
+                textStyle: { fontSize: 16, fontWeight: 'bold' }
             },
             tooltip: { show: true },
             graphic: [],

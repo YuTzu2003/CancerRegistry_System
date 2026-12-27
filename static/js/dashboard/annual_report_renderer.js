@@ -202,7 +202,7 @@
         subtext: options.source || '',
         left: 'center',
         top: 0,
-        textStyle: { fontSize: 18, fontWeight: 'bold' },
+        textStyle: { fontSize: 16, fontWeight: 'bold' },
         subtextStyle: { fontSize: 12 }
       },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },

@@ -515,6 +515,7 @@
 .annual-report-table {
   min-width: 980px;
   width: 100%;
+  font-size: 13px;
   border-collapse: collapse;
   text-align: center;
   background: var(--white);
@@ -545,7 +546,7 @@
 .annual-report-table caption {
   caption-side: top;
   color: var(--ink-900);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 500;
   padding-bottom: 4px;
   text-align: center;
@@ -615,6 +616,14 @@
   margin-top: 6px;
 }
 
+/* 表格與圖表的註解統一 12px，與匯出 PDF 相同 */
+.annual-stage-report-note,
+.annual-stage-chart-note,
+#annualHistologyTableNote,
+.stage-first-course-panel > .small {
+  font-size: 12px;
+}
+
 /* 期別圖表下方顯示的統計口徑註解 */
 .annual-stage-chart-note {
   margin-top: 6px;
@@ -629,7 +638,7 @@
 
 .annual-analyzable-note {
   margin-top: 6px;
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.55;
   color: var(--ink-900);
 }
@@ -646,6 +655,7 @@
 
 .annual-chart-caption {
   color: var(--ink-900);
+  font-size: 13px;
   font-weight: 500;
   text-align: center;
   margin-top: 8px;
@@ -910,7 +920,7 @@
 .stage-surgery-panel .surgery-table-caption-note {
   display: inline-block;
   margin-top: 2px;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 400;
 }
 

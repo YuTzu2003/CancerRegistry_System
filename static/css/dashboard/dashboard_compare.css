@@ -204,6 +204,7 @@
 }
 .compare-chart-caption {
     color: var(--ink-900);
+    font-size: 13px;
     font-weight: 500;
     text-align: center;
     margin-bottom: 18px;
@@ -640,7 +641,7 @@ html[lang="en"] .compare-summary-range-gender-detail {
 }
 .compare-surgery-caption {
     color: var(--ink-900);
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 500;
     text-align: center;
     overflow-wrap: anywhere;
@@ -698,7 +699,7 @@ html[lang="en"] .compare-summary-range-gender-detail {
 }
 .compare-compact-table-caption {
     color: var(--ink-900);
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 500;
     text-align: center;
     overflow-wrap: anywhere;
@@ -718,9 +719,12 @@ html[lang="en"] .compare-summary-range-gender-detail {
 .compare-analyzable-table {
     margin-bottom: 0;
 }
+.compare-chart-caption + .small {
+    font-size: 12px;
+}
 .compare-note {
     color: var(--ink-900);
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.6;
     margin-top: 0;
 }
@@ -753,7 +757,7 @@ html[lang="en"] .compare-summary-range-gender-detail {
 }
 .compare-stage-table-wrap .annual-stage-report-note,
 .compare-result-item .annual-stage-chart-note {
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.5;
 }
 .compare-result-item .annual-stage-chart-note {

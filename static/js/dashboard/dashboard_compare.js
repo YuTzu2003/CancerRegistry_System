@@ -1327,7 +1327,7 @@
         text: isEnglish() ? 'Annual Case Count Trend' : '年度區間個案數趨勢',
         left: 'center',
         top: 18,
-        textStyle: { fontSize: 18 }
+        textStyle: { fontSize: 16 }
       },
       tooltip: { trigger: 'axis' },
       legend: { top: 52, data: [`${baselineLabel} ${data.main?.year_label || ''}`, `${comparisonLabel} ${data.target?.year_label || ''}`] },
@@ -1946,7 +1946,7 @@
 
 
   function sourceLine() {
-    return `<br><span class="text-muted fw-normal" style="font-size: 0.85em;">${t('source')}</span>`;
+    return `<br><span class="text-muted fw-normal" style="font-size: 12px;">${t('source')}</span>`;
   }
 
 
@@ -2086,7 +2086,7 @@
       <div data-compare-view-panel="table" class="d-none">
         <div class="annual-report-table-wrap">
           <table class="annual-report-table">
-            <caption>表、${yearTitle}年新診斷${getCancerTitleForSentence(cancerTitle)}病患性別及年齡分佈表<br><span class="text-muted fw-normal" style="font-size: 0.85em;">資料來源：癌症登記資料庫</span></caption>
+            <caption>表、${yearTitle}年新診斷${getCancerTitleForSentence(cancerTitle)}病患性別及年齡分佈表<br><span class="text-muted fw-normal" style="font-size: 12px;">資料來源：癌症登記資料庫</span></caption>
             <thead>
               <tr><th rowspan="2">性別</th><th colspan="${ageLabels.length}">年齡層次</th><th rowspan="2">總計</th></tr>
               <tr>${ageLabels.map(label => `<th>${label}</th>`).join('')}</tr>
@@ -2136,7 +2136,7 @@
     const legendLabels = [t('male'), t('female'), t('total')];
 
     return {
-      title: { text: title, subtext: t('source'), left: 'center', top: 0, textStyle: { fontSize: 18, fontWeight: 'bold' }, subtextStyle: { fontSize: 12 } },
+      title: { text: title, subtext: t('source'), left: 'center', top: 0, textStyle: { fontSize: 16, fontWeight: 'bold' }, subtextStyle: { fontSize: 12 } },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
       grid: { left: 72, right: 72, top: 98, bottom: 74, containLabel: false },
       legend: { data: legendLabels, top: 52, left: 'center', itemGap: 12 },
@@ -2477,7 +2477,7 @@
         subtext: t('source'),
         left: '50%',
         textAlign: 'center',
-        textStyle: { fontSize: 18, fontWeight: 'bold' }
+        textStyle: { fontSize: 16, fontWeight: 'bold' }
       },
       tooltip: {
         trigger: 'axis',
@@ -2554,7 +2554,7 @@
     chart.setOption({
       animation: false,
       toolbox: { show: true, feature: { dataView: { show: true, readOnly: true, title: t('dataView'), lang: [t('dataView'), t('close'), t('refresh')], ...window.EChartsDataView.viewOnly }, saveAsImage: { show: true, title: t('downloadImage') } } },
-      title: { text: chartTitle, subtext: t('source'), left: 'center', textStyle: { fontSize: 18, fontWeight: 'bold', color: '#333' } },
+      title: { text: chartTitle, subtext: t('source'), left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold', color: '#333' } },
       legend: { orient: 'vertical', right: '2%', top: 'middle', itemWidth: 14, itemHeight: 14, data: labels, textStyle: { fontSize: 14, lineHeight: 22, width: 450, overflow: 'break' } },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
       grid: { left: '3%', right: '32%', top: '15%', bottom: '3%', containLabel: true },
@@ -2865,7 +2865,7 @@
     const percentage = value => report.included_count ? Number(value || 0) / report.included_count * 100 : 0;
     const common = {
       animation: false,
-      title: { text: t(chartTitleKey, titleOptions), subtext: t('source'), left: 'center', textStyle: { fontSize: 18, fontWeight: 'bold' } },
+      title: { text: t(chartTitleKey, titleOptions), subtext: t('source'), left: 'center', textStyle: { fontSize: 16, fontWeight: 'bold' } },
       toolbox: { right: 12, top: 0, feature: { dataView: { show: true, readOnly: true, title: t('dataView'), lang: [t('dataView'), t('close'), t('refresh')], ...window.EChartsDataView.viewOnly }, saveAsImage: { show: true, title: t('downloadImage') } } }
     };
 
@@ -3592,7 +3592,7 @@
         subtext: '資料來源：癌症登記資料庫',
         left: 'center',
         top: 0,
-        textStyle: { fontSize: 18, fontWeight: 'bold' }
+        textStyle: { fontSize: 16, fontWeight: 'bold' }
       },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
       grid: { left: 72, right: 72, top: 70, bottom: 78, containLabel: false },

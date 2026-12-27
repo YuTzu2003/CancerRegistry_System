@@ -227,7 +227,7 @@ function renderChart(item) {
       text: `${payload.start_year}-${payload.end_year}年${item.name}存活率曲線圖`,
       subtext: "資料來源：癌症登記資料庫",
       left: "center", top: 0,
-      textStyle: { color: palette.ink, fontSize: 18, fontWeight: 700 },
+      textStyle: { color: palette.ink, fontSize: 16, fontWeight: 700 },
       subtextStyle: { color: palette.muted, fontSize: 12 },
     },
     tooltip: {
@@ -342,7 +342,7 @@ function renderSexChart(item) {
       text: `${payload.start_year}-${payload.end_year}年${item.name}性別存活率曲線圖`,
       subtext: `資料來源：癌症登記資料庫　${formatPValue(item.logrank_p)}`,
       left: "center", top: 0,
-      textStyle: { color: palette.ink, fontSize: 18, fontWeight: 700 },
+      textStyle: { color: palette.ink, fontSize: 16, fontWeight: 700 },
       subtextStyle: { color: palette.muted, fontSize: 12 },
     },
     tooltip: {

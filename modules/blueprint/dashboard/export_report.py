@@ -18,6 +18,9 @@ os.environ["PLAYWRIGHT_BROWSERS_PATH"] = os.path.join(
     PROJECT_ROOT, "tasks", "playwright-browsers"
 )
 
+# Word 圖片寬 10.65 吋；以相同的 CSS 寬度截圖，圖內字級才會與 PDF、網頁一致。
+INDICATOR_WORD_CHART_WIDTH = 1022
+
 def _split_tall_chart_at_blank_rows(image_bytes, max_height_ratio=0.62):
     image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     max_chunk_height = max(1, int(image.width * max_height_ratio))
@@ -77,13 +80,39 @@ def _style_indicator_narrative_cell(cell):
     tc_pr.append(margins)
 
 
+def _word_chart_width(image_bytes, max_width=10.65, max_height=6.6):
+    """圖表盡量用滿頁寬，讓圖內字級接近表格；太高的圖縮到一頁放得下。"""
+    with Image.open(io.BytesIO(image_bytes)) as image:
+        return Inches(min(max_width, max_height * image.width / image.height))
+
+
+def _keep_word_row_on_one_page(row):
+    row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+
+
+def _narrow_word_cell_margins(table):
+    margins = OxmlElement("w:tblCellMar")
+    for edge in ("left", "right"):
+        margin = OxmlElement(f"w:{edge}")
+        margin.set(qn("w:w"), "30")
+        margin.set(qn("w:type"), "dxa")
+        margins.append(margin)
+    # Word 規定 tblCellMar 必須排在 tblLook 前面。
+    table_properties = table._tbl.tblPr
+    look = table_properties.find(qn("w:tblLook"))
+    if look is None:
+        table_properties.append(margins)
+    else:
+        look.addprevious(margins)
+
+
 def _render_pdf_and_images(browser, html_content, charts_data, format_pdf, needs_indicator_word_images):
     """Render the PDF (and pixel-identical indicator chart PNGs for Word) on an
     already-launched browser. Only the page is created and closed here; the
     browser/Playwright driver lifecycle is the caller's, so a long-lived worker
     can reuse one driver across many exports (see export_tasks._PersistentBrowser).
     """
-    page = browser.new_page(viewport={"width": 1600, "height": 1200}, device_scale_factor=1.5)
+    page = browser.new_page(viewport={"width": INDICATOR_WORD_CHART_WIDTH, "height": 1200}, device_scale_factor=2)
     try:
         # For the current annual-report content, "networkidle" adds ~0.5s for no
         # benefit (images are inlined base64, fonts are system sans-serif; verified
@@ -94,33 +123,16 @@ def _render_pdf_and_images(browser, html_content, charts_data, format_pdf, needs
         page.emulate_media(media="print")
         indicator_word_images = {}
         if needs_indicator_word_images:
-            word_chart_style = page.add_style_tag(content="""
-                .indicator-export-chart-heading { margin-bottom: 10px !important; }
-                .indicator-export-chart-title { font-size: 20px !important; }
-                .indicator-export-chart-source { font-size: 11px !important; margin-top: 4px !important; }
-                .indicator-export-chart { gap: 8px !important; margin-top: 8px !important; }
-                .indicator-export-head { min-height: 50px !important; padding: 5px 10px !important; }
-                .indicator-export-title { font-size: 13px !important; }
-                .indicator-export-title .indicator-applicability-note { font-size: 11px !important; }
-                .indicator-export-meta { font-size: 11px !important; gap: 12px !important; }
-                .indicator-export-body { height: 50px !important; }
-                .indicator-export-track { height: 11px !important; top: 18px !important; }
-                .indicator-export-threshold-line { height: 28px !important; top: 9px !important; width: 3px !important; }
-                .indicator-export-threshold-label { font-size: 10px !important; top: -5px !important; }
-                .indicator-export-value { font-size: 11px !important; top: 32px !important; }
-                .indicator-export-value.is-zero,
-                .indicator-export-value.is-full { top: 0 !important; }
-                .indicator-export-axis { font-size: 9px !important; }
-                .indicator-export-chart-caption { font-size: 15px !important; margin-top: 10px !important; }
-                .indicator-export-chart-caption-source { font-size: 10px !important; margin-top: 3px !important; }
-            """)
             for idx, chart in enumerate(charts_data):
                 if chart.get("exportKind") != "indicators" or not chart.get("includeChart", True):
                     continue
                 chart_block = page.locator(f"#section-{idx} .indicator-export-chart-block")
                 if chart_block.count():
-                    indicator_word_images[str(idx)] = chart_block.screenshot(type="png")
-            word_chart_style.evaluate("node => node.remove()")
+                    # 標題、每張指標卡片、圖說分開截圖，Word 才能在卡片之間換頁。
+                    parts = chart_block.locator(
+                        ".indicator-export-chart-heading, .indicator-export-card, .indicator-export-chart-caption"
+                    )
+                    indicator_word_images[str(idx)] = [part.screenshot(type="png") for part in parts.all()]
         pdf_bytes = page.pdf(format="A4", landscape=True, print_background=True) if format_pdf else None
         return pdf_bytes, indicator_word_images
     finally:
@@ -145,7 +157,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             body { font-family: sans-serif; margin: 0; }
             .chart-section { margin-bottom: 40px; page-break-after: always; }
             .annual-report-table { 
-                border-collapse: collapse; width: 100%; font-size: 10px; margin-bottom: 20px;
+                border-collapse: collapse; width: 100%; font-size: 13px; margin-bottom: 20px;
             }
             .annual-report-table th, .annual-report-table td { 
                 border: 1px solid #ccc; padding: 4px; text-align: center; vertical-align: middle;
@@ -168,7 +180,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             .indicator-export-table th:nth-child(8),
             .indicator-export-table td:nth-child(8) { width: 11%; white-space: nowrap; }
             .indicator-export-table td .indicator-applicability-note {
-                color: #b4232c; display: block; font-size: 9px; font-weight: 700; margin-top: 2px;
+                color: #b4232c; display: block; font-size: 11px; font-weight: 700; margin-top: 2px;
             }
             /* Keep the histology table consistent in Chinese and English exports. */
             .annual-histology-table { table-layout: fixed; }
@@ -186,26 +198,31 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                 overflow-wrap: anywhere;
                 word-break: break-word;
             }
-            .annual-report-table caption { font-weight: bold; font-size: 14px; margin-bottom: 10px; }
+            .annual-report-table caption { font-weight: bold; font-size: 16px; margin-bottom: 10px; }
+            /* !important 讓先前暫存的報表（來源寫成 0.85em）也一致。 */
+            .annual-report-table caption .text-muted, .surgery-table-caption-note { font-size: 12px !important; font-weight: 400; }
+            .annual-report-table caption .text-muted { color: #6b7280; }
+            .annual-report-table ~ .small { font-size: 12px; }
             .surgery-table-caption { text-align: center; }
             .annual-report-table:has(+ .annual-stage-report-note) { margin-bottom: 4px; }
-            #annualHistologyTableNote { color: #dc3545 !important; font-size: 10px !important; margin-top: -14px !important; margin-bottom: 8px !important; }
-            #annualAnalyzableConfirmedNote { margin-top: 6px !important; font-size: 10px !important; line-height: 1.45 !important; text-align: left !important; }
+            #annualHistologyTableNote { color: #dc3545 !important; font-size: 12px !important; margin-top: -14px !important; margin-bottom: 8px !important; }
+            #annualAnalyzableConfirmedNote { margin-top: 6px !important; font-size: 12px !important; line-height: 1.45 !important; text-align: left !important; }
             #annualAnalyzableConfirmedNote .annual-analyzable-note-item { margin-left: 12px !important; }
-            .annual-stage-report-note { margin-top: 0 !important; margin-bottom: 14px !important; padding-left: 8px !important; box-sizing: border-box; font-size: 10px !important; line-height: 1.45 !important; text-align: left !important; }
-            .stage-export-chart-caption { margin-top: 4px; font-size: 12px; font-weight: bold; text-align: center; }
-            .stage-export-chart-note { margin-top: 5px; margin-bottom: 12px; font-size: 10px; line-height: 1.45; text-align: left; }
+            .annual-stage-report-note { margin-top: 0 !important; margin-bottom: 14px !important; padding-left: 8px !important; box-sizing: border-box; font-size: 12px !important; line-height: 1.45 !important; text-align: left !important; }
+            .stage-export-chart-caption { margin-top: 4px; font-size: 13px; font-weight: bold; text-align: center; }
+            .stage-export-chart-note { margin-top: 5px; margin-bottom: 12px; font-size: 12px; line-height: 1.45; text-align: left; }
             .chart-img { max-width: 100%; height: auto; margin-bottom: 15px; display: block; }
             .word-only-chart, .word-only-caption { display: none !important; }
             .indicator-export-chart-block {
                 break-inside: avoid; page-break-inside: avoid;
             }
-            .indicator-export-chart-heading { margin: 0 0 7px; text-align: center; }
-            .indicator-export-chart-title { color: #111827; font-size: 15px; font-weight: 700; }
-            .indicator-export-chart-source { color: #6b7280; font-size: 9px; margin-top: 3px; }
-            .indicator-export-chart { display: grid; gap: 6px; margin: 6px 0 4px; }
-            .indicator-export-chart-caption { color: #111827; font-size: 11px; font-weight: 700; margin-top: 7px; text-align: center; }
-            .indicator-export-chart-caption-source { color: #6b7280; font-size: 8px; font-weight: 400; margin-top: 2px; }
+            .indicator-export-chart-heading { margin: 0 0 7px; text-align: center; break-after: avoid; }
+            .indicator-export-chart-title { color: #111827; font-size: 16px; font-weight: 700; }
+            .indicator-export-chart-source { color: #6b7280; font-size: 12px; margin-top: 3px; }
+            .indicator-export-chart { margin: 6px 0 4px; }
+            .indicator-export-card + .indicator-export-card { margin-top: 6px; }
+            .indicator-export-chart-caption { color: #111827; font-size: 13px; font-weight: 700; margin-top: 7px; text-align: center; break-before: avoid; break-inside: avoid; }
+            .indicator-export-chart-caption-source { color: #6b7280; font-size: 12px; font-weight: 400; margin-top: 2px; }
             .indicator-export-card {
                 border: 1px solid #d1d5db; border-top: 3px solid #64748b; border-radius: 7px;
                 box-sizing: border-box; overflow: hidden; break-inside: avoid; page-break-inside: avoid;
@@ -214,44 +231,44 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             .indicator-export-card.is-warning { border-top-color: #b4232c; }
             .indicator-export-head {
                 align-items: center; background: #f1f5f9; display: flex; gap: 12px;
-                justify-content: space-between; min-height: 38px; padding: 3px 8px;
+                justify-content: space-between; min-height: 40px; padding: 3px 10px;
             }
             .indicator-export-card.is-success .indicator-export-head { background: #e8f6f5; }
             .indicator-export-card.is-warning .indicator-export-head { background: #fdebec; }
-            .indicator-export-title { color: #1f2937; font-size: 10px; font-weight: 700; min-width: 0; }
+            .indicator-export-title { color: #1f2937; font-size: 13px; font-weight: 700; min-width: 0; }
             .indicator-export-title .indicator-applicability-note {
-                color: #b4232c; display: inline; font-size: 7px; font-weight: 700; margin-left: 6px; margin-top: 0;
+                color: #b4232c; display: inline; font-size: 11px; font-weight: 700; margin-left: 6px; margin-top: 0;
             }
             .indicator-export-meta {
                 align-items: center; color: #374151; display: flex; flex: 0 0 auto;
-                font-size: 8px; gap: 10px; white-space: nowrap;
+                font-size: 12px; gap: 12px; white-space: nowrap;
             }
             .indicator-export-status { font-weight: 700; }
             .indicator-export-card.is-success .indicator-export-status { color: #15803d; }
             .indicator-export-card.is-warning .indicator-export-status { color: #b4232c; }
-            .indicator-export-body { height: 42px; position: relative; }
+            .indicator-export-body { height: 50px; position: relative; }
             .indicator-export-track {
-                background: #e5e7eb; height: 8px; left: 8px; overflow: hidden;
-                position: absolute; right: 16px; top: 13px;
+                background: #e5e7eb; height: 10px; left: 8px; overflow: hidden;
+                position: absolute; right: 16px; top: 18px;
             }
             .indicator-export-fill { background: #64748b; display: block; height: 100%; }
             .indicator-export-card.is-success .indicator-export-fill { background: #45a9a6; }
             .indicator-export-card.is-warning .indicator-export-fill { background: #dc3545; }
             .indicator-export-threshold-line {
-                background: #d89a18; height: 20px; position: absolute; top: 7px;
+                background: #d89a18; height: 22px; position: absolute; top: 12px;
                 transform: translateX(-1px); width: 2px;
             }
             .indicator-export-threshold-label {
-                color: #8a6200; font-size: 7px; font-weight: 700; position: absolute;
-                top: -2px; transform: translateX(-50%); white-space: nowrap;
+                color: #8a6200; font-size: 10px; font-weight: 700; position: absolute;
+                top: -1px; transform: translateX(-50%); white-space: nowrap;
             }
             .indicator-export-value {
-                color: #111827; font-size: 8px; font-weight: 700; position: absolute;
-                top: 23px; transform: translateX(-50%); white-space: nowrap;
+                color: #111827; font-size: 11px; font-weight: 700; position: absolute;
+                top: 31px; transform: translateX(-50%); white-space: nowrap;
             }
             .indicator-export-value.is-zero { left: 13px; top: 0; transform: none; }
             .indicator-export-value.is-full { right: 21px; top: 0; transform: none; }
-            .indicator-export-axis { bottom: 4px; color: #6b7280; font-size: 7px; position: absolute; }
+            .indicator-export-axis { bottom: 2px; color: #6b7280; font-size: 10px; position: absolute; }
             .indicator-export-axis.is-left { left: 8px; }
             .indicator-export-axis.is-right { right: 16px; }
             .indicator-export-axis.is-active { color: #111827; font-weight: 700; }
@@ -279,7 +296,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                 background: #f8f9fa;
                 padding: 15px;
                 border-radius: 5px;
-                font-size: 12px;
+                font-size: 14px;
                 white-space: pre-wrap;
                 margin-top: 15px;
                 break-inside: avoid;
@@ -287,10 +304,10 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
             }
             .indicator-export-narrative {
                 background: #e9f5f0; border: 1px solid #a3cfbb; border-radius: 7px;
-                box-sizing: border-box; color: #111827; font-size: 11px; line-height: 1.7;
+                box-sizing: border-box; color: #111827; font-size: 14px; line-height: 1.7;
                 margin-top: 12px; padding: 11px 14px;
             }
-            .indicator-export-narrative-title { font-size: 11px; font-weight: 700; margin-bottom: 5px; }
+            .indicator-export-narrative-title { font-size: 14px; font-weight: 700; margin-bottom: 5px; }
             .indicator-export-narrative-text { white-space: pre-wrap; }
             .text-center { text-align: center !important; }
             .text-start { text-align: left !important; }
@@ -449,7 +466,15 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                     is_histology_table = 'annual-histology-table' in table_classes
                     caption = table_node.find('caption')
                     if caption:
-                        doc.add_paragraph(caption.get_text(separator='\n').strip())
+                        caption_paragraph = doc.add_paragraph()
+                        for line_idx, text_node in enumerate(t for t in caption.find_all(string=True) if t.strip()):
+                            if line_idx:
+                                caption_paragraph.add_run('\n')
+                            is_source = text_node.find_parent(class_=['text-muted', 'surgery-table-caption-note']) is not None
+                            caption_run = caption_paragraph.add_run(text_node.strip())
+                            caption_run.font.size = Pt(9 if is_source else 12)
+                            if is_source:
+                                caption_run.font.color.rgb = RGBColor(107, 114, 128)
                         
                     rows = table_node.find_all('tr')
                     if rows:
@@ -519,13 +544,27 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                         if max_cols > 0:
                             w_table = doc.add_table(rows=len(rows), cols=max_cols)
                             w_table.style = 'Table Grid'
+                            for row in w_table.rows:
+                                _keep_word_row_on_one_page(row)
+                            if max_cols >= 12:
+                                # 年齡層等多欄表格縮小留白，避免 100.0% 折成兩行。
+                                _narrow_word_cell_margins(w_table)
                             if is_indicator_export and 'indicator-export-table' in table_classes and max_cols == 8:
                                 # Reserve space for the three prose columns instead of
                                 # giving one-word counts the same width as definitions.
                                 w_table.autofit = False
                                 available_width = section.page_width - section.left_margin - section.right_margin
-                                indicator_percentages = [8, 5, 19, 23, 23, 6, 6, 10]
+                                indicator_percentages = [10, 6, 18, 22, 22, 7, 7, 8]
                                 for col_idx, percentage in enumerate(indicator_percentages):
+                                    width = int(available_width * percentage / 100)
+                                    w_table.columns[col_idx].width = width
+                                    for row in w_table.rows:
+                                        row.cells[col_idx].width = width
+                            elif is_histology_table and max_cols == 3:
+                                # 與 PDF、網頁相同的 70 / 15 / 15 欄寬。
+                                w_table.autofit = False
+                                available_width = section.page_width - section.left_margin - section.right_margin
+                                for col_idx, percentage in enumerate([70, 15, 15]):
                                     width = int(available_width * percentage / 100)
                                     w_table.columns[col_idx].width = width
                                     for row in w_table.rows:
@@ -565,7 +604,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                                     for paragraph in w_cell.paragraphs:
                                         paragraph.alignment = data['alignment']
                                         for run in paragraph.runs:
-                                            run.font.size = Pt(8)
+                                            run.font.size = Pt(10)
                                             if data['is_head']:
                                                 run.font.bold = True
                                             if data['font_color']:
@@ -577,7 +616,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                                         note_paragraph.paragraph_format.space_before = Pt(2)
                                         note_paragraph.paragraph_format.space_after = Pt(0)
                                         note_run = note_paragraph.add_run(data['applicability_note'])
-                                        note_run.font.size = Pt(8)
+                                        note_run.font.size = Pt(8.5)
                                         note_run.font.bold = True
                                         note_run.font.color.rgb = RGBColor(180, 35, 44)
                                     # Ensure minimal padding to prevent overlap
@@ -594,7 +633,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                             if idx > 0:
                                 note_paragraph.paragraph_format.left_indent = Inches(0.12)
                             for run in note_paragraph.runs:
-                                run.font.size = Pt(8)
+                                run.font.size = Pt(9)
 
                     histology_note = table_node.find_next_sibling(id='annualHistologyTableNote')
                     if histology_note:
@@ -605,7 +644,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                             note_paragraph.paragraph_format.space_before = Pt(0)
                             note_paragraph.paragraph_format.space_after = Pt(0)
                             for run in note_paragraph.runs:
-                                run.font.size = Pt(8)
+                                run.font.size = Pt(9)
                                 run.font.color.rgb = RGBColor(220, 53, 69)
 
                     stage_note = table_node.find_next_sibling('div', class_='annual-stage-report-note')
@@ -617,16 +656,20 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                             note_paragraph.paragraph_format.space_before = Pt(0)
                             note_paragraph.paragraph_format.space_after = Pt(0)
                             for run in note_paragraph.runs:
-                                run.font.size = Pt(8)
+                                run.font.size = Pt(9)
                                             
                 indicator_word_image = indicator_word_images.get(str(sec_idx))
                 img_nodes = sec.find_all('img', class_='chart-img')
                 if indicator_word_image:
-                    image_paragraph = doc.add_paragraph()
-                    image_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                    image_paragraph.paragraph_format.space_before = Pt(5)
-                    image_paragraph.paragraph_format.space_after = Pt(5)
-                    image_paragraph.add_run().add_picture(io.BytesIO(indicator_word_image), width=Inches(10.65))
+                    last_part = len(indicator_word_image) - 1
+                    for part_idx, image_part in enumerate(indicator_word_image):
+                        image_paragraph = doc.add_paragraph()
+                        image_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                        image_paragraph.paragraph_format.space_before = Pt(10 if part_idx == 0 else 0)
+                        image_paragraph.paragraph_format.space_after = Pt(4)
+                        # 標題跟著第一張卡片、圖說跟著最後一張卡片，不拆到兩頁。
+                        image_paragraph.paragraph_format.keep_with_next = part_idx == 0 or part_idx == last_part - 1
+                        image_paragraph.add_run().add_picture(io.BytesIO(image_part), width=Inches(10.65))
                 elif img_nodes:
                     idx_str = img_nodes[0].get('data-idx')
                     image_parts = image_bytes_map.get(idx_str, [])
@@ -636,7 +679,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                         doc.add_paragraph()
                         image_paragraph = doc.add_paragraph()
                         image_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                        image_paragraph.add_run().add_picture(io.BytesIO(image_part), width=Inches(9.0))
+                        image_paragraph.add_run().add_picture(io.BytesIO(image_part), width=_word_chart_width(image_part))
 
                 chart_caption_node = sec.find('div', class_='stage-export-chart-caption')
                 if chart_caption_node and not indicator_word_image:
@@ -645,7 +688,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                     caption_paragraph.paragraph_format.space_before = Pt(2)
                     caption_paragraph.paragraph_format.space_after = Pt(2)
                     for run in caption_paragraph.runs:
-                        run.font.size = Pt(9)
+                        run.font.size = Pt(10)
                         run.font.bold = True
 
                 chart_note_node = sec.find('div', class_='stage-export-chart-note')
@@ -655,7 +698,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                     note_paragraph.paragraph_format.space_before = Pt(0)
                     note_paragraph.paragraph_format.space_after = Pt(4)
                     for run in note_paragraph.runs:
-                        run.font.size = Pt(8)
+                        run.font.size = Pt(9)
                         
                 llm_node = sec.find('div', class_='llm-text')
                 if llm_node:
@@ -663,6 +706,7 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                         doc.add_paragraph().paragraph_format.space_after = Pt(0)
                         narrative_table = doc.add_table(rows=1, cols=1)
                         narrative_table.autofit = True
+                        _keep_word_row_on_one_page(narrative_table.rows[0])
                         narrative_cell = narrative_table.cell(0, 0)
                         _style_indicator_narrative_cell(narrative_cell)
                         title_text = chart_data.get('narrativeHeading') or '分析敘述'
@@ -670,21 +714,21 @@ def generate_export_files(format_pdf, format_word, charts_data, output_dir, expo
                         title_paragraph.paragraph_format.space_after = Pt(4)
                         title_run = title_paragraph.add_run(str(title_text))
                         title_run.bold = True
-                        title_run.font.size = Pt(10)
+                        title_run.font.size = Pt(10.5)
                         narrative_text = str(chart_data.get('llmText') or '').strip()
                         text_paragraph = narrative_cell.add_paragraph(narrative_text)
                         text_paragraph.paragraph_format.space_before = Pt(0)
                         text_paragraph.paragraph_format.space_after = Pt(0)
                         text_paragraph.paragraph_format.line_spacing = 1.25
                         for run in text_paragraph.runs:
-                            run.font.size = Pt(10)
+                            run.font.size = Pt(10.5)
                     else:
                         doc.add_paragraph()
                         # Split by newlines so Word formats paragraphs properly
                         lines = llm_node.text.strip().split('\n')
                         for line in lines:
                             if line.strip():
-                                doc.add_paragraph(line.strip())
+                                doc.add_paragraph().add_run(line.strip()).font.size = Pt(10.5)
                     
             docx_buffer = io.BytesIO()
             doc.save(docx_buffer)
