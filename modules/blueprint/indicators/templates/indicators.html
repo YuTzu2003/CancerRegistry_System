@@ -132,6 +132,18 @@
   .indicators-ai-narrative-text { color: #212529; font-size: 14px; line-height: 1.7; white-space: pre-wrap; }
   .indicators-ai-narrative-text.is-threshold-hint { color: #64748b; }
   .indicators-ai-narrative.is-error { background: #fcebec; border-color: #e8a8ad; }
+  .indicator-threshold-state { background: none; border: 0; color: var(--gray-600); font-size: 12px; min-width: 60px; padding: 0; text-align: left; }
+  .indicator-threshold-state.is-saved { color: #237a45; }
+  .indicator-threshold-state.is-error { color: #b4232c; font-weight: 700; }
+  button.indicator-threshold-state { text-decoration: underline; }
+  .indicator-kpi-card.is-located { box-shadow: 0 0 0 3px var(--blue-100); }
+  .indicators-preview-actions { display: flex; flex-shrink: 0; gap: 8px; margin-left: auto; }
+  .indicators-tab-missing { background: #fcebec; border-radius: 999px; color: #a7373d; font-size: 12px; font-weight: 700; letter-spacing: 0; margin-left: 8px; padding: 1px 7px; }
+  .indicators-tab-missing:empty, .indicators-active-missing:empty { display: none; }
+  .indicators-active-missing { border-radius: 6px; margin: 0 0 10px; }
+  .indicators-active-missing.is-located { box-shadow: 0 0 0 4px var(--blue-100); }
+  .indicators-threshold-missing { color: var(--gray-700); font-size: 13px; }
+  .indicators-threshold-missing button { background: #fcebec; border: 1px solid #e8a8ad; border-radius: 999px; color: #a7373d; font-size: 12px; margin: 2px 4px 2px 0; padding: 1px 9px; }
   .indicators-ai-regenerate { background: transparent; border: 1px solid #495057; color: #212529; font-size: 12px; font-weight: 500; }
   .indicators-ai-regenerate:disabled { border-color: #495057; color: #212529; opacity: 1; }
   .indicators-export-option {
@@ -299,14 +311,14 @@
   </div>
 </section>
 <section id="indicatorsPreviewStep" class="indicators-step is-disabled" aria-disabled="true">
-  <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span><span>監測指標內容</span><span class="hint mb-0">分子件數為符合指標分子定義的案件數；分母件數為符合指標分母定義的案件數；監測結果(%)為分子件數/分母件數</span><button id="analyzeIndicators" class="btn btn-success btn-sm ms-auto" type="button" disabled><i class="bi bi-play-fill me-1"></i>開始分析</button></div>
+  <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span><span>監測指標內容</span><span class="hint mb-0">分子件數為符合指標分子定義的案件數；分母件數為符合指標分母定義的案件數；監測結果(%)為分子件數/分母件數</span><div class="indicators-preview-actions"><button id="generateAllNarratives" class="btn btn-outline-success btn-sm" type="button" hidden>產生全部敘述</button><button id="analyzeIndicators" class="btn btn-success btn-sm" type="button" disabled><i class="bi bi-play-fill me-1"></i>開始分析</button></div></div>
   <div class="indicators-step-body">
     <div id="indicatorsPreview" class="indicators-result-empty" data-can-manage-thresholds="{{ 'true' if can_manage_thresholds else 'false' }}">請先上傳資料、選擇診斷年度與癌別</div>
   </div>
 </section>
 
 <section id="indicatorsExportStep" class="indicators-step is-disabled" aria-disabled="true">
-  <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span>選擇匯出方式</div>
+  <div class="indicators-step-title"><span class="indicators-step-marker" aria-hidden="true"></span><span>選擇匯出方式</span><span class="hint mb-0">可複選；「完整監測指標報告」與「基本監測指標報告」只能擇一，Excel 資料清單可一起匯出</span></div>
   <div class="indicators-step-body">
     <div class="row g-3">
       <div class="col-12">
@@ -314,7 +326,7 @@
           <span class="indicators-export-icon"><i class="bi bi-file-earmark-text"></i></span>
           <span class="indicators-export-copy">
             <span class="indicators-export-title">完整監測指標報告</span>
-            <span class="indicators-export-hint">包含監測表、圖表與分析敘述，可預覽並下載 PDF 或 Word</span>
+            <span class="indicators-export-hint">包含監測表、圖表與分析敘述，需先填完閾值並產生敘述，可預覽並下載 PDF 或 Word</span>
           </span>
           <span class="indicators-export-action">PDF / Word</span>
         </label>
@@ -324,7 +336,7 @@
           <span class="indicators-export-icon"><i class="bi bi-file-earmark-bar-graph"></i></span>
           <span class="indicators-export-copy">
             <span class="indicators-export-title">基本監測指標報告</span>
-            <span class="indicators-export-hint">僅包含監測表與圖表，可直接預覽並下載 PDF 或 Word</span>
+            <span class="indicators-export-hint">僅包含監測表與圖表，需先填完閾值，可預覽並下載 PDF 或 Word</span>
           </span>
           <span class="indicators-export-action">PDF / Word</span>
         </label>
@@ -373,6 +385,7 @@
   const clearAllCancerButton = document.getElementById('clearAllIndicatorCancers');
   const preview = document.getElementById('indicatorsPreview');
   const analyzeButton = document.getElementById('analyzeIndicators');
+  const generateAllButton = document.getElementById('generateAllNarratives');
   const fileList = document.getElementById('indicatorsFileList');
   const fileCount = document.getElementById('indicatorsFileCount');
   const fileListCard = fileList.closest('.file-list-card');
@@ -415,6 +428,9 @@
   const indicatorNarrativeCache = new Map();
   const indicatorNarrativePending = new Set();
   const indicatorNarrativeCurrentKeys = new Map();
+  // 閾值自動儲存：進行中的儲存，以及畫面上已改但尚未存成功的指標。
+  const thresholdSaves = new Map();
+  const thresholdDrafts = new Set();
   const customYearControls = new Map();
 
   const saveIndicatorsReturnState = () => {
@@ -553,7 +569,9 @@
     activePreviewCancerKey = null;
     currentIndicatorReports = [];
     indicatorNarrativeCurrentKeys.clear();
+    thresholdDrafts.clear();
     previewGenerated = false;
+    generateAllButton.hidden = true;
     preview.className = 'indicators-result-empty';
     preview.textContent = '請先上傳資料、選擇診斷年度與癌別。';
   };
@@ -595,6 +613,7 @@
     const canAnalyze = cancerSelected && ruleVersionsLoaded && !missing.length;
     setStepState(previewStep, canAnalyze, !canAnalyze);
     analyzeButton.disabled = !canAnalyze || previewInFlight;
+    generateAllButton.hidden = !previewGenerated || !currentIndicatorReports.some((report) => report.indicators?.length);
     setStepState(exportStep, previewGenerated, !previewGenerated);
     cancerInputs.forEach((input) => { input.disabled = !versionSelected; });
     selectAllCancerButton.disabled = !versionSelected || cancerInputs.every((input) => input.checked);
@@ -987,7 +1006,12 @@
   clearAllCancerButton.addEventListener('click', () => setAllCancerSelections(false));
   analyzeButton.addEventListener('click', () => { void generateIndicatorsPreview(); });
   narrativeStyle.addEventListener('change', () => {
-    if (currentIndicatorReports.length) renderIndicatorsPreview({ ok: true, reports: currentIndicatorReports });
+    const cancerLabels = getIndicatorsExportCancerLabels();
+    currentIndicatorReports.forEach((report) => {
+      const cancerKey = String(report.cancer_key || '');
+      if (report.indicators?.length) refreshIndicatorNarrative(report, cancerLabels[cancerKey] || cancerKey);
+    });
+    refreshNarrativeSummary();
   });
   uploadButton.addEventListener('click', async () => {
     const entry = fileEntries.find((item) => item.id === selectedFileId);
@@ -1093,7 +1117,7 @@
         numerator: indicator.calculation_available === false || indicator.not_applicable ? null : Number(indicator.numerator || 0),
         denominator: indicator.calculation_available === false || indicator.not_applicable ? null : Number(indicator.denominator || 0),
         percentage: indicator.percentage == null ? null : Number(indicator.percentage),
-        threshold: hasTarget ? `${operator}${Number(targetRaw)}%` : '尚未設定',
+        threshold: indicator.not_applicable ? '不適用' : hasTarget ? `${operator}${Number(targetRaw)}%` : '尚未設定',
         threshold_status: indicatorThresholdState(indicator)
       };
     })
@@ -1112,37 +1136,133 @@
       && Number.isFinite(Number(target));
   };
 
+  const thresholdKey = (cancerKey, indicatorNo) => `${cancerKey}:${indicatorNo}`;
+
+  // 不適用的指標沒有閾值欄位，因此不要求設定。
+  const indicatorsMissingThreshold = (report) => (report?.indicators || []).filter((indicator) => (
+    !indicator.not_applicable
+    && (!indicatorHasConfiguredThreshold(indicator) || thresholdDrafts.has(thresholdKey(report.cancer_key, indicator.id)))
+  ));
+
   const indicatorThresholdsComplete = (report) => (
     Array.isArray(report?.indicators)
     && report.indicators.length > 0
-    && report.indicators.every(indicatorHasConfiguredThreshold)
+    && !indicatorsMissingThreshold(report).length
   );
+
+  const groupNarrativeReports = (reports, cancerLabels) => {
+    const groups = { ready: [], pending: [], done: [], missing: [] };
+    reports.forEach((report) => {
+      if (!report.indicators?.length) return;
+      const cancerKey = String(report.cancer_key || '');
+      const cacheKey = indicatorNarrativeKey(report, cancerLabels[cancerKey] || cancerKey);
+      const group = !indicatorThresholdsComplete(report) ? 'missing'
+        : indicatorNarrativePending.has(cacheKey) ? 'pending'
+          : indicatorNarrativeCache.has(cacheKey) ? 'done' : 'ready';
+      groups[group].push(report);
+    });
+    return groups;
+  };
+
+  // 匯出報告前的提示；癌別不多時一併列出缺少的指標編號。
+  const missingThresholdMessage = (reports, cancerLabels) => {
+    if (!reports.length) return '';
+    const names = reports.map((report) => {
+      const name = cancerLabels[String(report.cancer_key || '')] || report.cancer_key;
+      const ids = indicatorsMissingThreshold(report).map((indicator) => indicator.id).join('、');
+      return reports.length <= 3 ? `${name}（指標 ${ids}）` : name;
+    });
+    return `還有 ${reports.length} 個癌別的閾值未完成：${names.join('、')}。請先填完再匯出報告。`;
+  };
+
+  const missingThresholdButtons = (report) => indicatorsMissingThreshold(report).map((indicator) => (
+    `<button type="button" data-locate-threshold data-cancer-key="${escapeHtml(report.cancer_key)}" data-indicator-no="${escapeHtml(indicator.id)}" title="${escapeHtml(indicator.name)}">指標 ${escapeHtml(indicator.id)}</button>`
+  )).join('');
+
+  const indicatorNarrativeView = (report, cancerName) => {
+    const cacheKey = indicatorNarrativeKey(report, cancerName);
+    const cachedText = indicatorNarrativeCache.get(cacheKey);
+    const pending = indicatorNarrativePending.has(cacheKey);
+    const missing = indicatorsMissingThreshold(report).length;
+    return {
+      cacheKey,
+      pending,
+      missing,
+      text: missing ? `還有 ${missing} 個指標的閾值未填或未儲存，點選即可前往：`
+        : pending ? '正在產生分析敘述，請稍候…'
+          : cachedText || '閾值已設定完成，可以產生敘述。',
+      actionLabel: cachedText && !missing ? '重新產生敘述' : '產生敘述'
+    };
+  };
 
   const indicatorNarrativeMarkup = (report, cancerName) => {
     const cancerKey = String(report.cancer_key || '');
-    const cacheKey = indicatorNarrativeKey(report, cancerName);
-    indicatorNarrativeCurrentKeys.set(cancerKey, cacheKey);
-    const cachedText = indicatorNarrativeCache.get(cacheKey);
-    const pending = indicatorNarrativePending.has(cacheKey);
-    const thresholdsComplete = indicatorThresholdsComplete(report);
-    const text = cachedText || (!thresholdsComplete
-      ? '請先完成此癌別所有監測指標的閾值設定'
-      : pending ? '正在產生分析敘述，請稍候…' : '閾值已設定完成，請按「產生敘述」');
-    const actionLabel = cachedText ? '重新產生敘述' : '產生敘述';
+    const view = indicatorNarrativeView(report, cancerName);
+    indicatorNarrativeCurrentKeys.set(cancerKey, view.cacheKey);
     return `<section class="indicators-ai-narrative" data-indicators-ai-narrative="${escapeHtml(cancerKey)}" aria-live="polite">
       <div class="indicators-ai-narrative-head">
         <h6 class="indicators-ai-narrative-title">分析敘述</h6>
-        <button type="button" class="btn btn-sm indicators-ai-regenerate" data-regenerate-indicators-narrative="${escapeHtml(cancerKey)}"${pending || !thresholdsComplete ? ' disabled' : ''}>${actionLabel}</button>
+        <button type="button" class="btn btn-sm indicators-ai-regenerate" data-regenerate-indicators-narrative="${escapeHtml(cancerKey)}"${view.pending ? ' disabled' : ''}>${view.actionLabel}</button>
       </div>
-      <div class="indicators-ai-narrative-text${!cachedText && !pending && !thresholdsComplete ? ' is-threshold-hint' : ''}">${escapeHtml(text)}</div>
+      <div class="indicators-ai-narrative-text${view.missing ? ' is-threshold-hint' : ''}">${escapeHtml(view.text)}</div>
+      <div class="indicators-threshold-missing" data-narrative-missing>${missingThresholdButtons(report)}</div>
     </section>`;
+  };
+
+  // 只更新內容，不替換按鈕本身，避免正在點擊的按鈕消失。
+  const refreshIndicatorNarrative = (report, cancerName) => {
+    const cancerKey = String(report.cancer_key || '');
+    const view = indicatorNarrativeView(report, cancerName);
+    if (indicatorNarrativeCurrentKeys.get(cancerKey) === view.cacheKey
+      && !view.missing && !view.pending && !indicatorNarrativeCache.has(view.cacheKey)
+      && findIndicatorNarrativeBox(cancerKey)?.classList.contains('is-error')) return;
+    indicatorNarrativeCurrentKeys.set(cancerKey, view.cacheKey);
+    const box = findIndicatorNarrativeBox(cancerKey);
+    if (!box) return;
+    box.classList.remove('is-error');
+    const textElement = box.querySelector('.indicators-ai-narrative-text');
+    textElement.textContent = view.text;
+    textElement.classList.toggle('is-threshold-hint', view.missing > 0);
+    box.querySelector('[data-narrative-missing]').innerHTML = missingThresholdButtons(report);
+    const button = box.querySelector('[data-regenerate-indicators-narrative]');
+    button.textContent = view.actionLabel;
+    button.disabled = view.pending;
+  };
+
+  // 分頁標示各癌別缺幾個閾值；分頁下方只列出目前癌別缺少的指標。
+  const refreshMissingThresholds = () => {
+    preview.querySelectorAll('[data-indicators-cancer-tab]').forEach((tab) => {
+      const report = currentIndicatorReports.find((item) => String(item.cancer_key || '') === tab.dataset.indicatorsCancerTab);
+      const count = indicatorsMissingThreshold(report).length;
+      const badge = tab.querySelector('[data-tab-missing]');
+      badge.textContent = count || '';
+      tab.title = count ? `還有 ${count} 個指標的閾值未完成` : '';
+    });
+    const activeReport = currentIndicatorReports.find((item) => String(item.cancer_key || '') === activePreviewCancerKey);
+    const list = preview.querySelector('[data-active-missing]');
+    const buttons = activeReport ? missingThresholdButtons(activeReport) : '';
+    if (list) list.innerHTML = buttons ? `閾值未完成：${buttons}` : '';
+  };
+
+  const refreshNarrativeSummary = () => {
+    const cancerLabels = getIndicatorsExportCancerLabels();
+    const groups = groupNarrativeReports(currentIndicatorReports, cancerLabels);
+    generateAllButton.textContent = groups.ready.length ? `產生全部敘述(${groups.ready.length} 個癌別)`
+      : groups.pending.length ? `敘述產生中(${groups.pending.length} 個癌別)…`
+        : groups.missing.length ? '產生全部敘述' : '敘述已全部產生';
+    generateAllButton.disabled = !groups.ready.length && (groups.pending.length > 0 || !groups.missing.length);
+    generateAllButton.title = groups.missing.length ? `${groups.missing.length} 個癌別的閾值未完成，會先略過` : '';
+    refreshMissingThresholds();
   };
 
   const findIndicatorNarrativeBox = (cancerKey) => [...preview.querySelectorAll('[data-indicators-ai-narrative]')]
     .find((element) => element.dataset.indicatorsAiNarrative === String(cancerKey));
 
   const setIndicatorNarrativeState = (cancerKey, cacheKey, text, { error = false, pending = false, generated = false } = {}) => {
-    if (indicatorNarrativeCurrentKeys.get(String(cancerKey)) !== cacheKey) return;
+    if (indicatorNarrativeCurrentKeys.get(String(cancerKey)) !== cacheKey) {
+      refreshNarrativeSummary();
+      return;
+    }
     const box = findIndicatorNarrativeBox(cancerKey);
     if (!box) return;
     box.classList.toggle('is-error', error);
@@ -1156,19 +1276,24 @@
       button.disabled = pending;
       if (generated) button.textContent = '重新產生敘述';
     }
+    refreshNarrativeSummary();
   };
 
   const waitForIndicatorNarrativeTask = async (taskId, itemMap) => {
     const terminalStatuses = new Set(['completed', 'partial_failed', 'failed', 'cancelled']);
-    for (let attempt = 0; attempt < 400; attempt += 1) {
+    // 一次產生多個癌別可能需要較久，因此只在連續讀取失敗時才停止等待。
+    let failedReads = 0;
+    while (true) {
       await new Promise((resolve) => window.setTimeout(resolve, 3000));
       let data;
       try {
         const response = await fetch(`/api/llm-tasks/${encodeURIComponent(taskId)}`);
         data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error || '無法取得語言模型任務狀態。');
+        failedReads = 0;
       } catch (error) {
-        if (attempt < 399) continue;
+        failedReads += 1;
+        if (failedReads < 100) continue;
         itemMap.forEach(({ cancerKey, cacheKey }) => {
           indicatorNarrativePending.delete(cacheKey);
           setIndicatorNarrativeState(cancerKey, cacheKey, error.message || '無法取得分析敘述。', { error: true });
@@ -1176,11 +1301,12 @@
         return;
       }
 
-      const completedItems = new Set();
       (data.task?.result || []).forEach((row) => {
-        const item = itemMap.get(String(row.custom_id || row.item_id || ''));
+        const itemId = String(row.custom_id || row.item_id || '');
+        const item = itemMap.get(itemId);
         if (!item) return;
-        completedItems.add(item.cacheKey);
+        // 每筆結果只套用一次，避免舊任務蓋掉使用者之後重新產生的敘述。
+        itemMap.delete(itemId);
         const result = row.result || {};
         indicatorNarrativePending.delete(item.cacheKey);
         if (result.success) {
@@ -1195,7 +1321,6 @@
       const status = String(data.task?.Status || data.task?.status || '');
       if (!terminalStatuses.has(status)) continue;
       itemMap.forEach(({ cancerKey, cacheKey }) => {
-        if (completedItems.has(cacheKey)) return;
         indicatorNarrativePending.delete(cacheKey);
         setIndicatorNarrativeState(cancerKey, cacheKey, status === 'cancelled' ? '分析敘述任務已取消。' : '分析敘述產生失敗，請重新產生。', { error: true });
       });
@@ -1227,6 +1352,7 @@
       });
     });
     if (!items.length) return;
+    refreshNarrativeSummary();
 
     try {
       const result = await fetchJson('/api/indicators/narrative-job', {
@@ -1331,6 +1457,144 @@
 
   void loadStoredSources();
 
+  const buildIndicatorCard = (report, indicator, indicatorIndex) => {
+    const calculationAvailable = indicator.calculation_available !== false;
+    const notApplicable = indicator.not_applicable === true;
+    const percentage = indicator.percentage == null ? null : Number(indicator.percentage);
+    const safePercentage = Number.isFinite(percentage) ? Math.min(100, Math.max(0, percentage)) : 0;
+    const numerator = calculationAvailable && !notApplicable ? Number(indicator.numerator || 0) : null;
+    const denominator = calculationAvailable && !notApplicable ? Number(indicator.denominator || 0) : null;
+    const direction = indicator.direction === 'negative' ? 'negative' : 'positive';
+    const targetRaw = indicator.target_value;
+    const hasTarget = targetRaw !== null
+      && targetRaw !== undefined
+      && String(targetRaw).trim() !== ''
+      && Number.isFinite(Number(targetRaw));
+    const target = hasTarget ? Math.min(100, Math.max(0, Number(targetRaw))) : null;
+    const defaultOperator = direction === 'negative' ? '<=' : '>=';
+    const requestedOperator = String(indicator.target_operator || defaultOperator);
+    const operator = ['>=', '>', '<=', '<', '='].includes(requestedOperator) ? requestedOperator : defaultOperator;
+    const meetsTarget = !hasTarget || percentage == null ? null : ({
+      '>=': percentage >= target,
+      '>': percentage > target,
+      '<=': percentage <= target,
+      '<': percentage < target,
+      '=': percentage === target
+    }[operator] ?? (direction === 'negative' ? percentage <= target : percentage >= target));
+    const rateLabel = notApplicable ? '不適用' : !calculationAvailable ? '尚未建立規則' : percentage == null ? '無法計算' : `${percentage}%`;
+    const targetLabel = notApplicable ? '不適用' : hasTarget ? `${operator}${Number(target).toLocaleString()}%` : '尚未設定';
+    const statusClass = meetsTarget == null ? '' : meetsTarget ? 'is-success' : 'is-warning';
+    const statusIcon = meetsTarget == null ? 'bi-dash-circle' : meetsTarget ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill';
+    const statusLabel = notApplicable ? '不適用' : !calculationAvailable ? '尚未建立規則' : !hasTarget ? '待設定閾值' : percentage == null ? '無法計算' : meetsTarget ? '達標' : '未達標';
+    const thresholdMarkup = notApplicable ? '<span>閾值：<strong>不適用</strong></span>' : canManageThresholds ? `<span class="indicator-threshold-editor" data-cancer-key="${escapeHtml(report.cancer_key)}" data-indicator-no="${escapeHtml(indicator.id)}" data-direction="${escapeHtml(indicator.direction)}">
+      <span>閾值：</span>
+      <select class="form-select form-select-sm indicator-threshold-operator" data-threshold-operator aria-label="指標 ${escapeHtml(indicator.id)} 閾值比較方式">
+        ${['>=', '>', '<=', '<', '='].map((value) => `<option value="${escapeHtml(value)}"${value === operator ? ' selected' : ''}>${escapeHtml(value)}</option>`).join('')}
+      </select>
+      <input class="form-control form-control-sm indicator-threshold-value" data-threshold-value type="number" min="0" max="100" step="0.1" value="${hasTarget ? escapeHtml(target) : ''}" placeholder="0–100" aria-label="指標 ${escapeHtml(indicator.id)} 閾值百分比">
+      <span>%</span>
+      <button class="btn btn-outline-danger btn-sm indicator-threshold-save" type="button" data-clear-threshold${hasTarget ? '' : ' disabled'}>清除</button>
+      <span data-threshold-state role="status"></span>
+    </span>` : `<span>閾值：<strong>${escapeHtml(targetLabel)}</strong></span>`;
+    return {
+      indicator,
+      percentage,
+      safePercentage,
+      numerator,
+      denominator,
+      hasTarget,
+      target,
+      targetLabel,
+      rateLabel,
+      meetsTarget,
+      html: `<article class="indicator-kpi-card${statusClass ? ` ${statusClass}` : ''}" data-indicator-card="${escapeHtml(thresholdKey(report.cancer_key, indicator.id))}">
+      <div class="indicator-kpi-head">
+        <div class="indicator-kpi-title">[指標 ${escapeHtml(indicator.id)}] ${escapeHtml(indicator.name)}${indicator.applicability_note ? `<small class="indicator-applicability-note">${escapeHtml(indicator.applicability_note)}</small>` : ''}</div>
+        <div class="indicator-kpi-meta">
+          <span>表現：<strong>${escapeHtml(rateLabel)}</strong>（${numerator == null ? '-' : numerator.toLocaleString()}/${denominator == null ? '-' : denominator.toLocaleString()}）</span>
+          ${thresholdMarkup}
+          <span class="indicator-kpi-status ${statusClass}" data-indicator-status><i class="bi ${statusIcon}" aria-hidden="true"></i>${statusLabel}</span>
+        </div>
+      </div>
+      <div class="indicator-kpi-body">
+        ${notApplicable ? '' : `<div class="indicator-kpi-gauge" data-kpi-gauge="${indicatorIndex}"></div>`}
+      </div>
+    </article>`
+    };
+  };
+
+  const drawIndicatorGauge = (chart, item) => {
+    const barColor = item.meetsTarget == null ? '#64748B' : item.meetsTarget ? '#45a9a6' : '#dc3545';
+    const isZeroRate = item.percentage === 0;
+    const isFullRate = item.percentage === 100;
+    chart.setOption({
+      animationDuration: 450,
+      aria: {
+        enabled: true,
+        description: `指標 ${item.indicator.id}，監測結果 ${item.rateLabel}，分子 ${item.numerator == null ? '-' : item.numerator} 筆，分母 ${item.denominator == null ? '-' : item.denominator} 筆，閾值 ${item.hasTarget ? item.targetLabel : '尚未設定'}`
+      },
+      grid: { left: 48, right: 48, top: 24, bottom: 30 },
+      tooltip: {
+        trigger: 'item',
+        formatter: () => `<strong>指標 ${escapeHtml(item.indicator.id)}｜${escapeHtml(item.indicator.name)}</strong><br>監測結果 ${escapeHtml(item.rateLabel)}<br>分子 ${item.numerator == null ? '-' : item.numerator.toLocaleString()} 筆／分母 ${item.denominator == null ? '-' : item.denominator.toLocaleString()} 筆<br>閾值 ${escapeHtml(item.targetLabel)}`
+      },
+      xAxis: {
+        type: 'value',
+        min: 0,
+        max: 100,
+        interval: 25,
+        axisTick: { show: false },
+        axisLine: { lineStyle: { color: '#9ca3af' } },
+        axisLabel: {
+          color: '#6b7280',
+          fontSize: 10,
+          formatter: (value) => value === 0 ? (isZeroRate ? '{activeZero|0%}' : '0%') : value === 100 ? (isFullRate ? '{activeFull|100%}' : '100%') : '',
+          rich: {
+            activeZero: { color: '#374151', fontSize: 10, fontWeight: 700, padding: [0, 24, 0, 0] },
+            activeFull: { color: '#374151', fontSize: 10, fontWeight: 700, padding: [0, 0, 0, 32] }
+          }
+        },
+        splitLine: { show: false }
+      },
+      yAxis: { type: 'category', data: [''], show: false },
+      series: [{
+        type: 'bar',
+        barWidth: 14,
+        showBackground: true,
+        backgroundStyle: { color: '#e5e7eb' },
+        data: [{ value: item.safePercentage, itemStyle: { color: barColor } }],
+        label: {
+          show: item.percentage != null && !isZeroRate && !isFullRate,
+          position: 'right',
+          align: 'center',
+          distance: 0,
+          offset: [0, 28],
+          color: '#374151',
+          fontSize: 11,
+          fontWeight: 700,
+          formatter: item.rateLabel
+        },
+        markLine: item.hasTarget ? {
+          silent: true,
+          symbol: ['none', 'none'],
+          lineStyle: { color: '#d89a18', type: 'solid', width: 3 },
+          label: {
+            show: true,
+            align: item.target >= 95 ? 'right' : item.target <= 5 ? 'left' : 'center',
+            color: '#8a6200',
+            distance: 4,
+            fontSize: 10,
+            formatter: `閾值 ${item.targetLabel}`,
+            position: 'end',
+            rotate: 0,
+            verticalAlign: 'bottom'
+          },
+          data: [{ xAxis: item.target }]
+        } : undefined
+      }]
+    }, true);
+  };
+
   const renderIndicatorCharts = (reports) => {
     disposeIndicatorCharts();
     if (typeof echarts === 'undefined') return;
@@ -1367,200 +1631,225 @@
         return;
       }
       const indicators = report.indicators;
-      const chartItems = indicators.map((indicator, indicatorIndex) => {
-        const calculationAvailable = indicator.calculation_available !== false;
-        const notApplicable = indicator.not_applicable === true;
-        const percentage = indicator.percentage == null ? null : Number(indicator.percentage);
-        const safePercentage = Number.isFinite(percentage) ? Math.min(100, Math.max(0, percentage)) : 0;
-        const numerator = calculationAvailable && !notApplicable ? Number(indicator.numerator || 0) : null;
-        const denominator = calculationAvailable && !notApplicable ? Number(indicator.denominator || 0) : null;
-        const direction = indicator.direction === 'negative' ? 'negative' : 'positive';
-        const targetRaw = indicator.target_value;
-        const hasTarget = targetRaw !== null
-          && targetRaw !== undefined
-          && String(targetRaw).trim() !== ''
-          && Number.isFinite(Number(targetRaw));
-        const target = hasTarget ? Math.min(100, Math.max(0, Number(targetRaw))) : null;
-        const defaultOperator = direction === 'negative' ? '<=' : '>=';
-        const requestedOperator = String(indicator.target_operator || defaultOperator);
-        const operator = ['>=', '>', '<=', '<', '='].includes(requestedOperator) ? requestedOperator : defaultOperator;
-        const meetsTarget = !hasTarget || percentage == null ? null : ({
-          '>=': percentage >= target,
-          '>': percentage > target,
-          '<=': percentage <= target,
-          '<': percentage < target,
-          '=': percentage === target
-        }[operator] ?? (direction === 'negative' ? percentage <= target : percentage >= target));
-        const rateLabel = notApplicable ? '不適用' : !calculationAvailable ? '尚未建立規則' : percentage == null ? '無法計算' : `${percentage}%`;
-        const targetLabel = notApplicable ? '不適用' : hasTarget ? `${operator}${Number(target).toLocaleString()}%` : '尚未設定';
-        const statusClass = meetsTarget == null ? '' : meetsTarget ? 'is-success' : 'is-warning';
-        const statusIcon = meetsTarget == null ? 'bi-dash-circle' : meetsTarget ? 'bi-check-circle-fill' : 'bi-exclamation-triangle-fill';
-        const statusLabel = notApplicable ? '不適用' : !calculationAvailable ? '尚未建立規則' : !hasTarget ? '待設定閾值' : percentage == null ? '無法計算' : meetsTarget ? '達標' : '未達標';
-        const thresholdMarkup = notApplicable ? '<span>閾值：<strong>不適用</strong></span>' : canManageThresholds ? `<span class="indicator-threshold-editor">
-          <span>閾值：</span>
-          <select class="form-select form-select-sm indicator-threshold-operator" data-threshold-operator aria-label="指標 ${escapeHtml(indicator.id)} 閾值比較方式">
-            ${['>=', '>', '<=', '<', '='].map((value) => `<option value="${escapeHtml(value)}"${value === operator ? ' selected' : ''}>${escapeHtml(value)}</option>`).join('')}
-          </select>
-          <input class="form-control form-control-sm indicator-threshold-value" data-threshold-value type="number" min="0" max="100" step="0.1" value="${hasTarget ? escapeHtml(target) : ''}" placeholder="0–100" aria-label="指標 ${escapeHtml(indicator.id)} 閾值百分比">
-          <span>%</span>
-          <button class="btn btn-outline-secondary btn-sm indicator-threshold-save" type="button" data-save-threshold data-cancer-key="${escapeHtml(report.cancer_key)}" data-indicator-no="${escapeHtml(indicator.id)}" data-direction="${escapeHtml(indicator.direction)}">儲存</button>
-          <button class="btn btn-outline-danger btn-sm indicator-threshold-save" type="button" data-clear-threshold data-cancer-key="${escapeHtml(report.cancer_key)}" data-indicator-no="${escapeHtml(indicator.id)}" data-direction="${escapeHtml(indicator.direction)}"${hasTarget ? '' : ' disabled'}>清除</button>
-        </span>` : `<span>閾值：<strong>${escapeHtml(targetLabel)}</strong></span>`;
-        return {
-          indicator,
-          percentage,
-          safePercentage,
-          numerator,
-          denominator,
-          hasTarget,
-          target,
-          targetLabel,
-          rateLabel,
-          meetsTarget,
-          html: `<article class="indicator-kpi-card${statusClass ? ` ${statusClass}` : ''}">
-          <div class="indicator-kpi-head">
-            <div class="indicator-kpi-title">[指標 ${escapeHtml(indicator.id)}] ${escapeHtml(indicator.name)}${indicator.applicability_note ? `<small class="indicator-applicability-note">${escapeHtml(indicator.applicability_note)}</small>` : ''}</div>
-            <div class="indicator-kpi-meta">
-              <span>表現：<strong>${escapeHtml(rateLabel)}</strong>（${numerator == null ? '-' : numerator.toLocaleString()}/${denominator == null ? '-' : denominator.toLocaleString()}）</span>
-              ${thresholdMarkup}
-              <span class="indicator-kpi-status ${statusClass}"><i class="bi ${statusIcon}" aria-hidden="true"></i>${statusLabel}</span>
-            </div>
-          </div>
-          <div class="indicator-kpi-body">
-            ${notApplicable ? '' : `<div class="indicator-kpi-gauge" data-kpi-gauge="${indicatorIndex}"></div>`}
-          </div>
-        </article>`
-        };
-      });
+      const chartItems = indicators.map((indicator, indicatorIndex) => buildIndicatorCard(report, indicator, indicatorIndex));
       container.innerHTML = chartItems.map((item) => item.html).join('');
 
       chartItems.forEach((item, indicatorIndex) => {
         const gaugeElement = container.querySelector(`[data-kpi-gauge="${indicatorIndex}"]`);
         if (!gaugeElement) return;
         const chart = echarts.init(gaugeElement);
-        const barColor = item.meetsTarget == null ? '#64748B' : item.meetsTarget ? '#45a9a6' : '#dc3545';
-        const isZeroRate = item.percentage === 0;
-        const isFullRate = item.percentage === 100;
-        chart.setOption({
-          animationDuration: 450,
-          aria: {
-            enabled: true,
-            description: `指標 ${item.indicator.id}，監測結果 ${item.rateLabel}，分子 ${item.numerator == null ? '-' : item.numerator} 筆，分母 ${item.denominator == null ? '-' : item.denominator} 筆，閾值 ${item.hasTarget ? item.targetLabel : '尚未設定'}`
-          },
-          grid: { left: 48, right: 48, top: 24, bottom: 30 },
-          tooltip: {
-            trigger: 'item',
-            formatter: () => `<strong>指標 ${escapeHtml(item.indicator.id)}｜${escapeHtml(item.indicator.name)}</strong><br>監測結果 ${escapeHtml(item.rateLabel)}<br>分子 ${item.numerator == null ? '-' : item.numerator.toLocaleString()} 筆／分母 ${item.denominator == null ? '-' : item.denominator.toLocaleString()} 筆<br>閾值 ${escapeHtml(item.targetLabel)}`
-          },
-          xAxis: {
-            type: 'value',
-            min: 0,
-            max: 100,
-            interval: 25,
-            axisTick: { show: false },
-            axisLine: { lineStyle: { color: '#9ca3af' } },
-            axisLabel: {
-              color: '#6b7280',
-              fontSize: 10,
-              formatter: (value) => value === 0 ? (isZeroRate ? '{activeZero|0%}' : '0%') : value === 100 ? (isFullRate ? '{activeFull|100%}' : '100%') : '',
-              rich: {
-                activeZero: { color: '#374151', fontSize: 10, fontWeight: 700, padding: [0, 24, 0, 0] },
-                activeFull: { color: '#374151', fontSize: 10, fontWeight: 700, padding: [0, 0, 0, 32] }
-              }
-            },
-            splitLine: { show: false }
-          },
-          yAxis: { type: 'category', data: [''], show: false },
-          series: [{
-            type: 'bar',
-            barWidth: 14,
-            showBackground: true,
-            backgroundStyle: { color: '#e5e7eb' },
-            data: [{ value: item.safePercentage, itemStyle: { color: barColor } }],
-            label: {
-              show: item.percentage != null && !isZeroRate && !isFullRate,
-              position: 'right',
-              align: 'center',
-              distance: 0,
-              offset: [0, 28],
-              color: '#374151',
-              fontSize: 11,
-              fontWeight: 700,
-              formatter: item.rateLabel
-            },
-            markLine: item.hasTarget ? {
-              silent: true,
-              symbol: ['none', 'none'],
-              lineStyle: { color: '#d89a18', type: 'solid', width: 3 },
-              label: {
-                show: true,
-                align: item.target >= 95 ? 'right' : item.target <= 5 ? 'left' : 'center',
-                color: '#8a6200',
-                distance: 4,
-                fontSize: 10,
-                formatter: `閾值 ${item.targetLabel}`,
-                position: 'end',
-                rotate: 0,
-                verticalAlign: 'bottom'
-              },
-              data: [{ xAxis: item.target }]
-            } : undefined
-          }]
-        });
+        drawIndicatorGauge(chart, item);
         indicatorChartInstances.push(chart);
       });
     });
-    if (canManageThresholds) {
-      preview.querySelectorAll('[data-save-threshold], [data-clear-threshold]').forEach((button) => {
-        button.addEventListener('click', async () => {
-          const editor = button.closest('.indicator-threshold-editor');
-          const valueInput = editor?.querySelector('[data-threshold-value]');
-          const operatorInput = editor?.querySelector('[data-threshold-operator]');
-          const clearThreshold = button.hasAttribute('data-clear-threshold');
-          if (!valueInput || !operatorInput || (!clearThreshold && !valueInput.reportValidity())) return;
-          const actionButtons = [...editor.querySelectorAll('button')];
-          const initialDisabledStates = actionButtons.map((actionButton) => actionButton.disabled);
-          actionButtons.forEach((actionButton) => { actionButton.disabled = true; });
-          button.textContent = clearThreshold ? '清除中' : '儲存中';
-          try {
-            const result = await fetchJson('/api/indicators/thresholds', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                cancer_key: button.dataset.cancerKey,
-                indicator_no: button.dataset.indicatorNo,
-                direction: button.dataset.direction,
-                target_value: clearThreshold ? '' : valueInput.value.trim(),
-                target_operator: operatorInput.value,
-                definition_version_id: definitionVersionSelect.value
-              })
-            });
-            const report = reports.find((item) => String(item.cancer_key) === String(result.cancer_key));
-            const indicator = report?.indicators?.find((item) => Number(item.id) === Number(result.indicator_no));
-            if (indicator) {
-              indicator.target_value = result.target_value;
-              indicator.target_operator = result.target_operator;
-            }
-            renderIndicatorsPreview({ ok: true, reports });
-          } catch (error) {
-            actionButtons.forEach((actionButton, index) => { actionButton.disabled = initialDisabledStates[index]; });
-            button.textContent = clearThreshold ? '清除' : '儲存';
-            window.alert(error.message || (clearThreshold ? '閾值清除失敗。' : '閾值儲存失敗。'));
-          }
-        });
+  };
+
+  const setThresholdState = (editor, state, message = '') => {
+    const current = editor?.querySelector('[data-threshold-state]');
+    if (!current) return;
+    // 儲存失敗時改為按鈕，點選即可重試。
+    const element = document.createElement(state === 'retry' ? 'button' : 'span');
+    if (state === 'retry') element.type = 'button';
+    element.dataset.thresholdState = state;
+    element.setAttribute('role', 'status');
+    element.className = `indicator-threshold-state${state === 'saved' ? ' is-saved' : ['retry', 'invalid'].includes(state) ? ' is-error' : ''}`;
+    element.textContent = message;
+    current.replaceWith(element);
+  };
+
+  const refreshIndicatorCard = (report, indicator) => {
+    const card = preview.querySelector(`[data-indicator-card="${CSS.escape(thresholdKey(report.cancer_key, indicator.id))}"]`);
+    if (!card) return;
+    const item = buildIndicatorCard(report, indicator, report.indicators.indexOf(indicator));
+    const template = document.createElement('template');
+    template.innerHTML = item.html.trim();
+    card.className = template.content.firstElementChild.className;
+    card.querySelector('[data-indicator-status]').replaceWith(template.content.querySelector('[data-indicator-status]'));
+    const clearButton = card.querySelector('[data-clear-threshold]');
+    if (clearButton) clearButton.disabled = !item.hasTarget;
+    const gauge = card.querySelector('[data-kpi-gauge]');
+    const chart = gauge && typeof echarts !== 'undefined' ? echarts.getInstanceByDom(gauge) : null;
+    if (chart) drawIndicatorGauge(chart, item);
+  };
+
+  const refreshThresholdProgress = (report) => {
+    const cancerKey = String(report.cancer_key || '');
+    refreshIndicatorNarrative(report, getIndicatorsExportCancerLabels()[cancerKey] || cancerKey);
+    refreshNarrativeSummary();
+  };
+
+  const runThresholdSave = async (editor, report, indicator, definitionVersionId) => {
+    const key = thresholdKey(report.cancer_key, indicator.id);
+    const valueInput = editor.querySelector('[data-threshold-value]');
+    const operator = editor.querySelector('[data-threshold-operator]').value;
+    const value = valueInput.value.trim();
+    if (!valueInput.validity.valid) {
+      thresholdDrafts.add(key);
+      setThresholdState(editor, 'invalid', '請填 0–100，最多 1 位小數');
+      return;
+    }
+    const configured = indicatorHasConfiguredThreshold(indicator);
+    const defaultOperator = indicator.direction === 'negative' ? '<=' : '>=';
+    const unchanged = value === ''
+      ? !configured
+      : configured && Number(value) === Number(indicator.target_value) && operator === (indicator.target_operator || defaultOperator);
+    if (unchanged) {
+      thresholdDrafts.delete(key);
+      if (editor.querySelector('[data-threshold-state]')?.dataset.thresholdState !== 'saved') setThresholdState(editor, '');
+      return;
+    }
+    thresholdDrafts.add(key);
+    setThresholdState(editor, 'saving', '儲存中…');
+    try {
+      const result = await fetchJson('/api/indicators/thresholds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cancer_key: report.cancer_key,
+          indicator_no: indicator.id,
+          direction: indicator.direction,
+          target_value: value,
+          target_operator: operator,
+          definition_version_id: definitionVersionId
+        })
       });
-      preview.querySelectorAll('.indicator-threshold-editor').forEach((editor) => {
-        const saveButton = editor.querySelector('[data-save-threshold]');
-        editor.querySelectorAll('[data-threshold-operator], [data-threshold-value]').forEach((control) => {
-          control.addEventListener('keydown', (event) => {
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            if (saveButton && !saveButton.disabled) saveButton.click();
-          });
-        });
-      });
+      indicator.target_value = result.target_value;
+      indicator.target_operator = result.target_operator;
+      const changedAgain = valueInput.value.trim() !== value || editor.querySelector('[data-threshold-operator]').value !== operator;
+      if (!changedAgain) {
+        thresholdDrafts.delete(key);
+        setThresholdState(editor, 'saved', value === '' ? '已清除 ✓' : '已儲存 ✓');
+      }
+      if (editor.isConnected) refreshIndicatorCard(report, indicator);
+    } catch (error) {
+      setThresholdState(editor, 'retry', '儲存失敗，按此重試');
+      editor.querySelector('[data-threshold-state]').title = error.message || '閾值儲存失敗。';
     }
   };
+
+  // 同一個指標依序儲存，連續修改時以最後一次輸入的值為準。
+  const saveThreshold = (editor) => {
+    const { cancerKey, indicatorNo } = editor.dataset;
+    const report = currentIndicatorReports.find((item) => String(item.cancer_key) === cancerKey);
+    const indicator = report?.indicators?.find((item) => String(item.id) === indicatorNo);
+    if (!indicator) return Promise.resolve();
+    const key = thresholdKey(cancerKey, indicatorNo);
+    const definitionVersionId = definitionVersionSelect.value;
+    const task = (thresholdSaves.get(key) || Promise.resolve())
+      .then(() => runThresholdSave(editor, report, indicator, definitionVersionId))
+      .finally(() => {
+        if (thresholdSaves.get(key) === task) thresholdSaves.delete(key);
+        if (currentIndicatorReports.includes(report)) refreshThresholdProgress(report);
+      });
+    thresholdSaves.set(key, task);
+    return task;
+  };
+
+  const flushThresholdSaves = async () => {
+    while (thresholdSaves.size) await Promise.allSettled([...thresholdSaves.values()]);
+  };
+
+  const activateIndicatorCancer = (cancerKey) => {
+    activePreviewCancerKey = cancerKey;
+    preview.querySelectorAll('[data-indicators-cancer-tab]').forEach((button) => {
+      const active = button.dataset.indicatorsCancerTab === cancerKey;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    preview.querySelectorAll('[data-indicators-cancer-panel]').forEach((panel) => {
+      panel.classList.toggle('d-none', panel.dataset.indicatorsCancerPanel !== cancerKey);
+    });
+    refreshMissingThresholds();
+    window.requestAnimationFrame(() => indicatorChartInstances.forEach(chart => chart.resize()));
+  };
+
+  const locateThreshold = (cancerKey, indicatorNo) => {
+    activateIndicatorCancer(String(cancerKey));
+    const card = preview.querySelector(`[data-indicator-card="${CSS.escape(thresholdKey(cancerKey, indicatorNo))}"]`);
+    if (!card) return;
+    card.scrollIntoView({ block: 'center', behavior: 'instant' });
+    card.querySelector('[data-threshold-value]')?.focus({ preventScroll: true });
+    card.classList.add('is-located');
+    window.setTimeout(() => card.classList.remove('is-located'), 2000);
+  };
+
+  // 切到該癌別並停在分頁下方的「閾值未完成」清單，讓使用者先看到缺哪些再點選。
+  const locateMissingThresholds = (cancerKey) => {
+    activateIndicatorCancer(String(cancerKey));
+    const list = preview.querySelector('[data-active-missing]');
+    if (!list) return;
+    // 提示視窗關閉時會中斷平滑捲動，因此直接跳到定位。
+    list.scrollIntoView({ block: 'center', behavior: 'instant' });
+    list.querySelector('button')?.focus({ preventScroll: true });
+    list.classList.add('is-located');
+    window.setTimeout(() => list.classList.remove('is-located'), 2000);
+  };
+
+  // 提示視窗關閉後會把焦點還給原本的按鈕並捲回該處，因此先移開焦點再開啟提示。
+  const alertBeforeLocate = async (message) => {
+    document.activeElement?.blur();
+    await window.utils?.alert?.(message, 'warning');
+  };
+
+  const generateNarratives = async (cancerKey = null) => {
+    await flushThresholdSaves();
+    const cancerLabels = getIndicatorsExportCancerLabels();
+    const reports = cancerKey === null
+      ? currentIndicatorReports
+      : currentIndicatorReports.filter((report) => String(report.cancer_key || '') === cancerKey);
+    const groups = groupNarrativeReports(reports, cancerLabels);
+    const targets = groups.ready.concat(cancerKey === null ? [] : groups.done);
+    if (!targets.length) {
+      const report = groups.missing[0];
+      if (report) locateMissingThresholds(report.cancer_key);
+      return;
+    }
+    const forceCancerKeys = new Set(cancerKey !== null && groups.done.length ? [cancerKey] : []);
+    await queueIndicatorNarratives(targets, cancerLabels, { forceCancerKeys });
+  };
+
+  generateAllButton.addEventListener('click', () => { void generateNarratives(); });
+  // 事件掛在外層一次即可，重畫內容後仍然有效。
+  preview.addEventListener('click', (event) => {
+    const target = event.target.closest('button');
+    if (!target || !preview.contains(target)) return;
+    const editor = target.closest('.indicator-threshold-editor');
+    if (target.hasAttribute('data-indicators-cancer-tab')) activateIndicatorCancer(target.dataset.indicatorsCancerTab);
+    else if (target.hasAttribute('data-locate-threshold')) locateThreshold(target.dataset.cancerKey, target.dataset.indicatorNo);
+    else if (target.hasAttribute('data-regenerate-indicators-narrative')) void generateNarratives(target.dataset.regenerateIndicatorsNarrative);
+    else if (target.hasAttribute('data-clear-threshold')) {
+      editor.querySelector('[data-threshold-value]').value = '';
+      void saveThreshold(editor);
+    } else if (target.dataset.thresholdState === 'retry') void saveThreshold(editor);
+  });
+  preview.addEventListener('input', (event) => {
+    if (!event.target.matches('[data-threshold-value]')) return;
+    const editor = event.target.closest('.indicator-threshold-editor');
+    thresholdDrafts.add(thresholdKey(editor.dataset.cancerKey, editor.dataset.indicatorNo));
+    setThresholdState(editor, 'editing', '未儲存');
+  });
+  preview.addEventListener('change', (event) => {
+    const editor = event.target.closest('.indicator-threshold-editor');
+    if (editor) void saveThreshold(editor);
+  });
+  // 離開欄位時一律確認一次；數字改回原值時瀏覽器不會觸發 change。
+  preview.addEventListener('focusout', (event) => {
+    if (!event.target.matches('[data-threshold-value]')) return;
+    const editor = event.target.closest('.indicator-threshold-editor');
+    if (editor.isConnected && editor.querySelector('[data-threshold-state]')?.dataset.thresholdState === 'editing') void saveThreshold(editor);
+  });
+  preview.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !event.target.matches('[data-threshold-operator], [data-threshold-value]')) return;
+    event.preventDefault();
+    void saveThreshold(event.target.closest('.indicator-threshold-editor'));
+  });
+  // 避免捲動頁面時滑鼠滾輪改到正在編輯的數字，並被自動儲存。
+  preview.addEventListener('wheel', (event) => {
+    if (event.target.matches('[data-threshold-value]') && document.activeElement === event.target) event.target.blur();
+  }, { passive: true });
+  window.addEventListener('beforeunload', (event) => {
+    if (thresholdDrafts.size) event.preventDefault();
+  });
 
   window.addEventListener('resize', () => {
     indicatorChartInstances.forEach((chart) => chart.resize());
@@ -1752,6 +2041,7 @@
     ]));
     const reports = result.reports || [];
     currentIndicatorReports = reports;
+    thresholdDrafts.clear();
     const availableKeys = reports.map(report => String(report.cancer_key || ''));
     if (!availableKeys.includes(activePreviewCancerKey)) activePreviewCancerKey = availableKeys[0] || null;
     const tabs = reports.length ? `<div class="indicators-cancer-tabs" role="tablist" aria-label="癌別切換">
@@ -1759,9 +2049,9 @@
         const cancerKey = String(report.cancer_key || '');
         const cancerName = cancerLabels[cancerKey] || cancerKey;
         const active = cancerKey === activePreviewCancerKey;
-        return `<button class="indicators-cancer-tab${active ? ' active' : ''}" type="button" role="tab" data-indicators-cancer-tab="${escapeHtml(cancerKey)}" aria-selected="${active ? 'true' : 'false'}">${escapeHtml(cancerName)}</button>`;
+        return `<button class="indicators-cancer-tab${active ? ' active' : ''}" type="button" role="tab" data-indicators-cancer-tab="${escapeHtml(cancerKey)}" aria-selected="${active ? 'true' : 'false'}">${escapeHtml(cancerName)}<span class="indicators-tab-missing" data-tab-missing></span></button>`;
       }).join('')}
-    </div>` : '';
+    </div><div class="indicators-threshold-missing indicators-active-missing" data-active-missing></div>` : '';
     const renderDefinitionRows = (metadata) => {
       if (!metadata.length) return '';
       const rows = metadata.map((definition) => `<tr>
@@ -1831,33 +2121,8 @@
     preview.className = 'indicators-result';
     preview.innerHTML = `${tabs}${panels}`;
     renderIndicatorCharts(reports);
-    preview.querySelectorAll('[data-regenerate-indicators-narrative]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const cancerKey = String(button.dataset.regenerateIndicatorsNarrative || '');
-        const report = reports.find((item) => String(item.cancer_key || '') === cancerKey);
-        if (!report) return;
-        const cancerName = cancerLabels[cancerKey] || cancerKey;
-        const cacheKey = indicatorNarrativeKey(report, cancerName);
-        const forceCancerKeys = indicatorNarrativeCache.has(cacheKey) ? new Set([cancerKey]) : new Set();
-        void queueIndicatorNarratives([report], cancerLabels, { forceCancerKeys });
-      });
-    });
-    const activateCancer = (cancerKey) => {
-      activePreviewCancerKey = cancerKey;
-      preview.querySelectorAll('[data-indicators-cancer-tab]').forEach((button) => {
-        const active = button.dataset.indicatorsCancerTab === cancerKey;
-        button.classList.toggle('active', active);
-        button.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
-      preview.querySelectorAll('[data-indicators-cancer-panel]').forEach((panel) => {
-        panel.classList.toggle('d-none', panel.dataset.indicatorsCancerPanel !== cancerKey);
-      });
-      window.requestAnimationFrame(() => indicatorChartInstances.forEach(chart => chart.resize()));
-    };
-    preview.querySelectorAll('[data-indicators-cancer-tab]').forEach((button) => {
-      button.addEventListener('click', () => activateCancer(button.dataset.indicatorsCancerTab));
-    });
-    if (activePreviewCancerKey) activateCancer(activePreviewCancerKey);
+    refreshNarrativeSummary();
+    if (activePreviewCancerKey) activateIndicatorCancer(activePreviewCancerKey);
   };
 
   const manageRuleVersions = document.querySelector('[data-indicator-definitions-link]');
@@ -2015,8 +2280,31 @@
       await window.utils?.alert?.('請至少選擇一種匯出方式。', 'warning');
       return;
     }
+    await flushThresholdSaves();
+    if (thresholdDrafts.size) {
+      const [cancerKey, indicatorNo] = [...thresholdDrafts][0].split(':');
+      await alertBeforeLocate('有閾值尚未儲存成功，請先修正再匯出。');
+      locateThreshold(cancerKey, indicatorNo);
+      return;
+    }
+    // 兩種報告都會呈現閾值與達標判定；沒有設定權限的使用者無法填寫，因此不限制。
+    if ((complete || basic) && canManageThresholds) {
+      const { missing } = groupNarrativeReports(currentIndicatorReports, getIndicatorsExportCancerLabels());
+      if (missing.length) {
+        await alertBeforeLocate(missingThresholdMessage(missing, getIndicatorsExportCancerLabels()));
+        locateMissingThresholds(missing[0].cancer_key);
+        return;
+      }
+    }
     if (complete && hasMissingIndicatorsNarrative()) {
-      await window.utils?.alert?.(indicatorsExportWarning, 'warning');
+      const cancerLabels = getIndicatorsExportCancerLabels();
+      const { ready, pending } = groupNarrativeReports(currentIndicatorReports, cancerLabels);
+      const names = (reports) => reports.map((report) => cancerLabels[String(report.cancer_key || '')] || report.cancer_key).join('、');
+      const message = [
+        ready.length ? `還有 ${ready.length} 個癌別沒有分析敘述：${names(ready)}。請先產生敘述再匯出完整報告。` : '',
+        pending.length ? `敘述產生中：${names(pending)}，請等產生完成再匯出。` : ''
+      ].filter(Boolean).join('');
+      await window.utils?.alert?.(message || indicatorsExportWarning, 'warning');
       return;
     }
     confirmExportButton.disabled = true;
