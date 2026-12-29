@@ -161,6 +161,21 @@ def build_indicators_export_frame(frame, cancers, year_start, year_end, cancer_l
 # ---------------------------------------------------------------------------
 # 指標分析主流程
 # ---------------------------------------------------------------------------
+def has_corpus_periods(rules_by_cancer):
+    """子宮體癌指標 3 的規則是否仍分成 112 年以前、113 年起兩段；有分段才能分開列出。"""
+    rule = (rules_by_cancer or {}).get("Corpus_Uteri", {}).get(3) or {}
+    periods = set()
+
+    def collect(node):
+        if node.get("op") == "date_year_between" and node.get("field") == "2.5":
+            periods.add((node["min"], node["max"]))
+        for child in node.get("rules", []):
+            collect(child)
+
+    collect(rule.get("denominator") or {})
+    return periods == {(1, 2023), (2024, 9999)}
+
+
 def run_indicators_analysis(frame, cancers, year_start, year_end, oral_rules=None, rules_by_cancer=None, *, system_corpus_periods=False):
     year_mask, error = _year_mask(frame, year_start, year_end)
     if error:

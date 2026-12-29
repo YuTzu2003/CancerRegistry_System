@@ -296,7 +296,7 @@ def _read_import_rows(uploaded_file):
 
 @auth_bp.route("/dashboard/histology-code")
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def histology_code_mapping():
     search_column = request.args.get("column", "")
     search_query = request.args.get("q", "")
@@ -342,7 +342,7 @@ def histology_code_mapping():
 
 @auth_bp.route("/dashboard/histology-code/versions")
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def histology_code_versions():
     selected_user_id = request.args.get("user_id", "")
     selected_date = request.args.get("date", "")
@@ -424,7 +424,7 @@ def apply_histology_changes(cursor, changes, columns):
 
 @auth_bp.route("/dashboard/histology-code/versions/save", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def save_histology_code_version():
     conn = get_conn()
     try:
@@ -463,7 +463,7 @@ def save_histology_code_version():
 
 @auth_bp.route("/dashboard/histology-code/changes/discard", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def discard_histology_code_changes():
     if not version_changes("histology_code", session["userid"]):
         flash("目前沒有未儲存變更。", "warning")
@@ -475,7 +475,7 @@ def discard_histology_code_changes():
 
 @auth_bp.route("/dashboard/histology-code/versions/<version_id>/approve", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 @admin_required
 def approve_histology_code_version(version_id):
     try:
@@ -536,7 +536,7 @@ def approve_histology_code_version(version_id):
 
 @auth_bp.route("/dashboard/histology-code/versions/<version_id>/reject", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 @admin_required
 def reject_histology_code_version(version_id):
     try:
@@ -568,7 +568,7 @@ def reject_histology_code_version(version_id):
 
 @auth_bp.route("/dashboard/histology-code/versions/<version_id>/restore-timeline", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def restore_histology_code_timeline(version_id):
     try:
         target_id = UUID(version_id)
@@ -627,7 +627,7 @@ def restore_histology_code_timeline(version_id):
 
 @auth_bp.route("/dashboard/histology-code/versions/<version_id>/preview")
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def preview_histology_code_version(version_id):
     if version_changes("histology_code", session["userid"]):
         flash("有未儲存變更時無法預覽歷史版本。", "danger")
@@ -752,7 +752,7 @@ def preview_histology_code_version(version_id):
 
 @auth_bp.route("/dashboard/histology-code/create", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def create_histology_code_mapping():
     columns = _get_mapping_columns()
     editable_columns = _editable_columns(columns)
@@ -767,7 +767,7 @@ def create_histology_code_mapping():
 
 @auth_bp.route("/dashboard/histology-code/import", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def import_histology_code_mapping():
     uploaded_file = request.files.get("import_file")
     if not uploaded_file or not uploaded_file.filename:
@@ -802,7 +802,7 @@ def import_histology_code_mapping():
 
 @auth_bp.route("/dashboard/histology-code/<histcode_id>/update", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def update_histology_code_mapping(histcode_id):
     columns = _get_mapping_columns()
     primary_key = _primary_key(columns)
@@ -833,7 +833,7 @@ def update_histology_code_mapping(histcode_id):
 
 @auth_bp.route("/dashboard/histology-code/<histcode_id>/delete", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def delete_histology_code_mapping(histcode_id):
     columns = _get_mapping_columns()
     primary_key = _primary_key(columns)
@@ -854,7 +854,7 @@ def delete_histology_code_mapping(histcode_id):
 
 @auth_bp.route("/dashboard/histology-code/delete-selected", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='histology_code')
 def delete_selected_histology_code_mappings():
     histcode_ids = [value for value in request.form.getlist("histcode_ids") if value]
     if not histcode_ids:

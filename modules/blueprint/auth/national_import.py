@@ -182,7 +182,7 @@ def apply_national_changes(cursor, changes):
 
 @auth_bp.route("/dashboard/national-import/versions/save", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def save_national_import_version():
     conn = get_conn()
     try:
@@ -207,7 +207,7 @@ def save_national_import_version():
 
 @auth_bp.route("/dashboard/national-import/versions")
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def national_import_versions():
     conn = get_conn()
     try:
@@ -221,7 +221,7 @@ def national_import_versions():
 
 @auth_bp.route("/dashboard/national-import/versions/<version_id>/preview")
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def preview_national_import_version(version_id):
     try:
         target_id = UUID(version_id)
@@ -278,7 +278,7 @@ def preview_national_import_version(version_id):
 
 @auth_bp.route("/dashboard/national-import/versions/<version_id>/restore", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def restore_national_import_version(version_id):
     try:
         target_id = UUID(version_id)
@@ -328,7 +328,7 @@ def restore_national_import_version(version_id):
 
 @auth_bp.route("/dashboard/national-import", methods=["GET", "POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def national_import():
     if request.method == "GET":
         dataset = request.args.get("view", "age")
@@ -370,7 +370,7 @@ def national_import():
 
 @auth_bp.route("/dashboard/national-import/delete", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def delete_national_rows_route():
     dataset, record_ids = request.form.get("view", "age"), request.form.getlist("record_ids")
     try:
@@ -393,7 +393,7 @@ def delete_national_rows_route():
 
 @auth_bp.route("/dashboard/national-import/<record_id>/update", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def update_national_row_route(record_id):
     dataset = request.form.get("view", "age")
     config = NATIONAL_DATASETS.get(dataset)
@@ -418,7 +418,7 @@ def update_national_row_route(record_id):
 
 @auth_bp.route("/dashboard/national-import/<record_id>/delete", methods=["POST"])
 @login_required
-@data_update_key_required
+@data_update_key_required(destination='national_import')
 def delete_national_row_route(record_id):
     dataset = request.form.get("view", "age")
     try:

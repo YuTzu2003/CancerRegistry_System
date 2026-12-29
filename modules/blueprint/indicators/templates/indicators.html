@@ -606,7 +606,7 @@
     }
     if (ruleVersionsLoaded) {
       hint.textContent = missing.length
-        ? `此版本未收錄：${missing.map(key => definitionCancerLabels[key] || key).join('、')}。請至資料維護補齊，或選擇其他完整版本。`
+        ? `此版本未收錄：${missing.map(key => definitionCancerLabels[key] || key).join('、')}。請至「指標定義維護」補齊，或選擇其他完整版本。`
         : '';
       hint.className = missing.length ? 'text-danger small mb-2' : 'text-secondary small';
     }

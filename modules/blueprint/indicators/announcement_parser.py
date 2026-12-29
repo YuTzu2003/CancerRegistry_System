@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 
@@ -114,6 +115,7 @@ class _Builder:
         self.section = None
         self.side = None
         self.scope = None
+        self.repeated = None
         self.warnings = []
 
     def _append(self, field, text):
@@ -165,20 +167,27 @@ class _Builder:
             return
         if section:
             if section != self.section:
-                self.side = self.scope = None
+                self.side = self.scope = self.repeated = None
             self.section = section
             cells = cells[1:]
         if self.section in ('definition', 'fields'):
             while cells:
                 label = _compact(cells[0])
                 if label in ('分子', '分母'):
-                    self.side = 'numerator' if label == '分子' else 'denominator'
+                    side = 'numerator' if label == '分子' else 'denominator'
+                    # 標題再出現一次，可能是「分母排除」被分頁切開，先記下這一段從哪裡開始。
+                    self.repeated = (len(self.current['parts'].get(f'{side}_fields', []))
+                                     if self.section == 'fields' and side == self.side and self.current else None)
+                    self.side = side
                     self.scope = None
                 elif label in ('納入條件', '排除條件') and self.section == 'definition':
                     self.scope = 'include' if label == '納入條件' else 'exclude'
                 elif self.section == 'fields' and label in ('醫院可參考', '國衛院版本'):
                     pass
-                elif self.section == 'fields' and label in ('排除條件', '分母排除條件', '分子排除條件'):
+                elif self.section == 'fields' and label == '排除' and len(cells) > 1 and self.repeated is not None:
+                    self.current['parts'].setdefault(self._field(), []).insert(self.repeated, '排除條件：')
+                    self.repeated = None
+                elif self.section == 'fields' and label in ('排除條件', '分母排除條件', '分子排除條件', '分母排除', '分子排除'):
                     if label != '排除條件':
                         self.side = 'numerator' if label.startswith('分子') else 'denominator'
                     self._append(self._field(), '排除條件：')
@@ -194,6 +203,58 @@ class _Builder:
             self._append(self._field(), _join(cells))
 
 
+def chars_in(chars, box):
+    """框內的字，依閱讀順序（由上到下、由左到右）排好。"""
+    x0, top, x1, bottom = box
+    inside = [char for char in chars if x0 <= (char['x0'] + char['x1']) / 2 < x1
+              and top <= (char['top'] + char['bottom']) / 2 < bottom]
+    lines = []
+    for char in sorted(inside, key=lambda char: char['top'] + char['bottom']):
+        middle = (char['top'] + char['bottom']) / 2
+        # 上下標和同一行的字高度略有不同，仍算同一行。
+        if lines and middle - lines[-1][0] <= 4:
+            lines[-1][1].append(char)
+        else:
+            lines.append((middle, [char]))
+    return [char for _, line in lines for char in sorted(line, key=lambda char: char['x0'])]
+
+
+def _area(chars, box, page):
+    return [page, *(round(value, 1) for value in box), ''.join(char['text'] for char in chars_in(chars, box))]
+
+
+_CHAPTER = re.compile(r'[一二三四五六七八九十]+、\s*([^\s(（]*癌)')
+
+
+class _Notes:
+    """指標表格以外的文字（各癌別的說明、編碼參考表），依章節分開。"""
+
+    def __init__(self):
+        self.chapters = [{'group': '收錄資料說明', 'cancer_key': None, 'areas': []}]
+
+    def add(self, page, chars, boxes, number):
+        if number == 1:
+            return  # 封面只有標題和修訂年月。
+        outside = page.filter(lambda item: item['object_type'] != 'char' or not any(
+            x0 - 1 <= (item['x0'] + item['x1']) / 2 <= x1 + 1 and top - 1 <= (item['top'] + item['bottom']) / 2 <= bottom + 1
+            for x0, top, x1, bottom in boxes))
+        for line in outside.extract_text_lines(return_chars=False):
+            text = line['text'].strip()
+            # 目錄的頁碼和每頁下方的頁碼會跟著排版改變。
+            if not text or '.....' in text or (line['top'] > page.height * 0.9 and re.fullmatch(r'[ivx]+|\d+', text)):
+                continue
+            match = _CHAPTER.match(_standard_ideographs(text))
+            key = cancer_key_for(match.group(1).removesuffix('診療')) if match else None
+            if key:
+                self.chapters.append({'group': _group_name(match.group(1)), 'cancer_key': key, 'areas': []})
+            self.chapters[-1]['areas'].append(
+                [number, *(round(line[side], 1) for side in ('x0', 'top', 'x1', 'bottom')), text])
+
+
+def _images(page, number):
+    return [[number, hashlib.sha256(image['stream'].get_rawdata() or b'').hexdigest()] for image in page.images]
+
+
 def _tables(page):
     tables = [t for t in page.find_tables() if t.bbox[2] - t.bbox[0] >= _MIN_TABLE_WIDTH]
     return sorted(tables, key=lambda table: table.bbox[1])
@@ -205,7 +266,7 @@ def parse_announcement(path):
         document = pdfplumber.open(path)
     except Exception as error:
         raise AnnouncementError('無法開啟這份 PDF，請確認檔案沒有損壞或加密。') from error
-    builder = _Builder()
+    builder, notes, images = _Builder(), _Notes(), []
     with document:
         if len(document.pages) > MAX_PAGES:
             raise AnnouncementError(f'這份 PDF 超過 {MAX_PAGES} 頁，請確認是不是核心測量指標公告。')
@@ -215,9 +276,16 @@ def parse_announcement(path):
             if number <= 2:
                 cover.append(page.extract_text() or '')
             characters += len(page.chars)
-            for table in _tables(page):
-                for row in table.extract():
+            tables = _tables(page)
+            for table in tables:
+                for position, row in zip(table.rows, table.extract()):
                     builder.row(row, number)
+                    # 另外記下每一格的位置和原文，用來截圖，也用來檢查有沒有漏標。
+                    if builder.current is not None:
+                        builder.current.setdefault('areas', []).extend(
+                            _area(page.chars, cell, number) for cell in position.cells if cell)
+            notes.add(page, page.chars, [table.bbox for table in tables], number)
+            images += _images(page, number)
             page.close()
     if not characters:
         raise AnnouncementError('這份 PDF 是掃描的圖片，沒有文字可以讀取，請改用原始的電子檔。')
@@ -248,12 +316,12 @@ def parse_announcement(path):
             warnings.append(f"{title}（第 {item['page']} 頁）：讀不到{'、'.join(missing)}。")
     indicator_count = len({(item['group'], item['number']) for item in items})
     return {'indicator_count': indicator_count, 'period': _read_period(unicodedata.normalize('NFKC', '\n'.join(cover))),
-            'items': items, 'warnings': warnings}
+            'items': items, 'warnings': warnings, 'notes': notes.chapters, 'images': images}
 
 
 def _finish(item):
     return {
         'group': item['group'], 'cancer_key': cancer_key_for(item['group']),
-        'number': item['number'], 'page': item['page'],
+        'number': item['number'], 'page': item['page'], 'areas': item.get('areas', []),
         'fields': {key: _join(item['parts'].get(key, [])) for key in FIELD_LABELS},
     }

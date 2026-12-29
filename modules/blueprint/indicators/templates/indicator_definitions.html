@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}指標資料維護｜癌症資料登記{% endblock %}
-{% block page_title %}指標資料維護{% endblock %}
+{% block title %}指標定義維護｜癌症資料登記{% endblock %}
+{% block page_title %}指標定義維護{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -41,41 +41,38 @@
   .definition-condition-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .definition-condition-controls select { width: 200px; max-width: 100%; }
   .definition-condition-controls input { width: 120px; }
-  /* The list follows the same card-and-table reading order as histology maintenance. */
-  .definition-list-panel { margin-bottom: 20px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-  .definition-list-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; background: var(--gray-50); border-bottom: 1px solid var(--border); }
-  .definition-list-heading h3, .definition-selected-heading h3 { margin: 0; font-size: 1rem; font-weight: 700; }
-  .definition-list-table-wrap { overflow-x: auto; }
-  .definition-list-table { width: 100%; min-width: 1900px; margin: 0; border-collapse: collapse; table-layout: fixed; }
-  .definition-list-col-number { width: 4%; }
-  .definition-list-col-direction { width: 6%; }
-  .definition-list-col-name { width: 14%; }
-  .definition-list-col-reason { width: 13%; }
-  .definition-list-col-numerator-definition, .definition-list-col-denominator-definition { width: 11%; }
-  .definition-list-col-numerator-field, .definition-list-col-denominator-field { width: 14%; }
-  .definition-list-col-notes { width: 13%; }
-  .definition-list-table.is-editing .definition-list-col-number { width: 3%; }
-  .definition-list-table.is-editing .definition-list-col-direction { width: 5%; }
-  .definition-list-table.is-editing .definition-list-col-name { width: 12%; }
-  .definition-list-table.is-editing .definition-list-col-reason { width: 12%; }
-  .definition-list-table.is-editing .definition-list-col-numerator-definition, .definition-list-table.is-editing .definition-list-col-denominator-definition { width: 10%; }
-  .definition-list-table.is-editing .definition-list-col-numerator-field, .definition-list-table.is-editing .definition-list-col-denominator-field { width: 12%; }
-  .definition-list-table.is-editing .definition-list-col-notes { width: 14%; }
-  .definition-list-col-action { width: 10%; }
-  .definition-list-table th { padding: 11px 12px; font-size: .86rem; font-weight: 700; white-space: nowrap; background: var(--gray-50); border-bottom: 1px solid var(--border); }
-  .definition-list-table th[colspan] { text-align: center; }
-  .definition-list-table td { padding: 12px; vertical-align: top; border-bottom: 1px solid var(--border); }
-  .definition-list-table tbody tr:last-child td { border-bottom: 0; }
-  .definition-list-row.active { background: #eff6ff; }
-  .definition-list-row.removed { opacity: .5; }
-  .definition-list-row.removed .definition-list-name { text-decoration: line-through; }
-  .definition-list-name { display: block; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
-  .definition-list-text { display: block; color: var(--text-secondary, #64748b); font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
-  .definition-list-open { white-space: nowrap; }
-  .definition-selected-editor { padding: 20px; background: var(--gray-50); border: 1px solid var(--border); border-radius: 8px; }
-  .definition-selected-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
-  .definition-selected-heading p { margin: 4px 0 0; }
-  .definition-indicator-meta { padding-bottom: 4px; }
+  .definition-list-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; scroll-margin-top: 84px; }
+  .definition-list-heading h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+  #definitionContents { scroll-margin-top: 84px; }
+  .definition-card-list { display: grid; gap: 12px; }
+  .definition-card { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); scroll-margin-top: 84px; }
+  .definition-card.active { border-color: var(--gray-400, #9aa1ab); box-shadow: 0 0 0 2px rgba(38, 42, 49, .08); }
+  .definition-card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+  .definition-card-head .btn { flex: 0 0 auto; }
+  .definition-card-title { min-width: 0; }
+  .definition-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; color: var(--text-secondary); font-size: .9rem; }
+  .definition-card-meta strong { color: var(--text); }
+  .definition-card-tag { padding: 1px 8px; border-radius: 999px; color: #854d0e; background: #fef3c7; font-weight: 700; font-size: .8rem; }
+  .definition-card.removed .definition-list-name { opacity: .55; text-decoration: line-through; }
+  .definition-card-body { padding: 0 16px 16px; border-top: 1px solid var(--border); }
+  .definition-card-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; padding-top: 14px; }
+  .definition-card-columns h4 { margin-bottom: 6px; font-size: .95rem; font-weight: 700; }
+  .definition-list-name { line-height: 1.5; overflow-wrap: anywhere; }
+  .definition-list-text { color: var(--text-secondary, #64748b); font-size: .9rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+  .definition-more summary { cursor: pointer; font-weight: 600; }
+  .definition-rule-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 16px 0 8px; }
+  /* 條件用句子呈現，框裡的數值和代碼可以直接改。 */
+  .simple-rule { padding: 12px 14px; border-radius: 6px; background: var(--gray-50); line-height: 1.8; overflow-wrap: anywhere; }
+  .simple-rule[hidden] { display: none; }
+  .simple-rule ol { margin: 6px 0 0; padding-left: 1.6em; }
+  .simple-rule li { margin-bottom: 8px; }
+  .simple-rule li::marker { color: var(--text-secondary); }
+  .simple-rule li .simple-rule-group, .simple-rule-nested { padding-left: 12px; border-left: 2px solid var(--border); }
+  .simple-rule-line .simple-rule-value { display: inline-block; width: 110px; margin: 0 6px; vertical-align: middle; }
+  .simple-rule-line input[type="text"].simple-rule-value { width: 260px; max-width: 100%; }
+  .simple-rule-line .simple-rule-list { display: block; width: 100%; max-width: 640px; margin-top: 4px; field-sizing: content; }
+  .simple-rule-warning { color: #854d0e; }
+  [data-theme="dark"] .simple-rule-warning { color: #fcd34d; }
   /* Keep action buttons in the same charcoal-and-neutral palette as this module. */
   #definitionManager .btn-primary {
     --bs-btn-color: #fff;
@@ -105,13 +102,6 @@
   #definitionManager .btn-outline-primary:focus-visible {
     box-shadow: 0 0 0 .2rem rgba(38, 42, 49, .2);
   }
-  .definition-current-indicator { margin-bottom: 16px; padding: 12px 14px; border-left: 3px solid var(--primary, #2563eb); background: var(--gray-100, #f1f5f9); border-radius: 6px; }
-  .definition-current-indicator strong { display: block; margin-bottom: 3px; overflow-wrap: anywhere; }
-  [data-theme="dark"] .definition-list-heading, [data-theme="dark"] .definition-list-table th, [data-theme="dark"] .definition-selected-editor, [data-theme="dark"] .definition-current-indicator { background: var(--surface); }
-  [data-theme="dark"] .definition-list-row.active { background: #1e3a5f; }
-  /* Rule summary */
-  .definition-rule-summary { padding: 12px 14px; background: var(--gray-100, #f1f5f9); border-left: 3px solid var(--primary, #2563eb); border-radius: 6px; font-size: 0.9rem; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; color: var(--text, #1e293b); }
-  [data-theme="dark"] .definition-rule-summary { background: var(--gray-800, #1e293b); }
   /* Inline rule editor */
   .rule-editor-inline { border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-top: 10px; }
   .rule-editor-inline .rule-editor { max-height: 50vh; overflow-y: auto; }
@@ -143,14 +133,15 @@
     .definition-text-fields, .definition-toolbar { grid-template-columns: 1fr; }
     .definition-version-state { align-items: flex-start; }
     .section-head .hint { display: none; }
-    .definition-selected-editor { padding: 14px; }
+    .definition-card-columns { grid-template-columns: 1fr; }
+    .definition-section { padding: 12px; }
   }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="page-head definition-page-head">
-  <div><h1>指標資料維護</h1><p class="lead">查看與編輯指標定義，送審核准後即可用於分析。</p></div>
+  <div><h1>指標定義維護</h1><p class="lead">查看與編輯指標定義，送審核准後即可用於分析。</p></div>
   <div class="d-flex flex-wrap gap-2">
     <a class="btn btn-outline-dark" href="{{ url_for('indicators.indicator_announcements_page') }}"><i class="bi bi-file-diff me-1" aria-hidden="true"></i>公告比對</a>
     <a class="btn btn-danger" href="{{ url_for('indicators.indicator_definition_review_page') }}">版本紀錄</a>

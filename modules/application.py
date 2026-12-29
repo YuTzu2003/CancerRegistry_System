@@ -92,6 +92,11 @@ def create_app():
         "indicators.compare_indicator_announcements",
         "indicators.get_indicator_announcement_result",
         "indicators.download_indicator_announcement_result",
+        "indicators.get_indicator_announcement_draft",
+        "indicators.try_indicator_announcement_draft",
+        "indicators.submit_indicator_announcement_draft",
+        "indicators.get_indicator_announcement_image",
+        "indicators.get_indicator_announcement_pdf",
     }
 
     @flask_app.before_request

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}資料管理｜癌症資料登記{% endblock %}
-{% block page_title %}資料維護{% endblock %}
+{% block title %}報表資料維護｜癌症資料登記{% endblock %}
+{% block page_title %}報表資料維護{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/data_management.css') }}">
@@ -20,7 +20,7 @@
         <h2 class="update-choice__name">組織型態</h2>
         <p class="update-choice__description">維護組織型態代碼、年度資料與組織型態版本紀錄。</p>
       </div>
-      <span class="update-choice__action">進入組織型態更新<i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+      <span class="update-choice__action">{{ "進入組織型態更新" if "histology" in granted_scopes else "需要另外的金鑰" }}<i class="bi bi-arrow-right" aria-hidden="true"></i></span>
     </a>
     <a class="update-choice__item" href="{{ url_for('auth.national_import') }}">
       <div>
@@ -28,7 +28,7 @@
         <h2 class="update-choice__name">全國資料</h2>
         <p class="update-choice__description">維護年齡與整併期別資料，或使用 Excel 批次匯入。</p>
       </div>
-      <span class="update-choice__action">進入全國資料更新<i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+      <span class="update-choice__action">{{ "進入全國資料更新" if "national" in granted_scopes else "需要另外的金鑰" }}<i class="bi bi-arrow-right" aria-hidden="true"></i></span>
     </a>
   </div>
 </section>

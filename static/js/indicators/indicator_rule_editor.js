@@ -122,6 +122,91 @@
     }
   };
 
+  // 平常使用的簡易畫面：條件用句子呈現，只有數值和代碼可以改；增減條件要用進階修改。
+  // 直接沿用 describeIndicatorRule 的文字，把數值換成輸入框，兩邊的說法才會一致。
+  const simpleKeys = ['value', 'min', 'max', 'values', 'min_days', 'max_days'];
+  const shapeOf = value => String(value).replace(/\d/g, '9').replace(/[A-Z]/g, 'A').replace(/[a-z]/g, 'a');
+  window.renderSimpleRule = (host, initial, fieldLabels, { readOnly = false, onChange = null } = {}) => {
+    const tree = clone(initial ?? null);
+    const get = path => path.reduce((node, key) => node[key], tree);
+    const control = (node, key, path) => {
+      const isList = Array.isArray(node[key]);
+      const shown = isList ? node[key].join(', ') : String(node[key]);
+      if (readOnly) return `<b>${esc(isList ? node[key].join('、') : shown)}</b>`;
+      const attributes = `data-simple-key="${key}" data-path="${esc(JSON.stringify(path))}" aria-label="${esc(labels[key])}"`;
+      if (isList && shown.length > 30) return `<textarea class="form-control form-control-sm simple-rule-list" rows="${Math.min(6, Math.ceil(shown.length / 60) || 1)}" ${attributes}>${esc(shown)}</textarea>`;
+      if (isList || textKey(node.op, key)) return `<input type="text" class="form-control form-control-sm simple-rule-value" ${attributes} value="${esc(shown)}">`;
+      return `<input type="number" step="${node.op === 'bed_at_least' ? 'any' : '1'}" class="form-control form-control-sm simple-rule-value" ${attributes} value="${esc(shown)}">`;
+    };
+    const sentence = (node, path) => {
+      const keys = simpleKeys.filter(key => node[key] !== undefined && node[key] !== null);
+      const marked = { ...node };
+      keys.forEach(key => { marked[key] = Array.isArray(node[key]) ? [`\u0001${key}\u0002`] : `\u0001${key}\u0002`; });
+      const html = esc(window.describeIndicatorRule(marked, fieldLabels))
+        .replace(/\u0001(\w+)\u0002/g, (_, key) => control(node, key, path));
+      return `<div class="simple-rule-line">${html}</div>${readOnly || !keys.length ? '' : '<div class="simple-rule-message small" role="alert" hidden></div>'}`;
+    };
+    const renderNode = (node, path) => {
+      if (!node || typeof node !== 'object') return '尚未設定條件';
+      if (node.op === 'not') return `<div class="simple-rule-group"><strong>要排除符合這項的個案：</strong><div class="simple-rule-nested">${renderNode(node.rule, [...path, 'rule'])}</div></div>`;
+      if (!['all', 'any'].includes(node.op)) return sentence(node, path);
+      const rules = node.rules || [];
+      if (rules.length === 1) return renderNode(rules[0], [...path, 'rules', 0]);
+      return `<div class="simple-rule-group"><strong>${node.op === 'all' ? '以下全部都要符合：' : '以下任一項符合就可以：'}</strong><ol>${rules.map((child, index) => `<li>${renderNode(child, [...path, 'rules', index])}</li>`).join('')}</ol></div>`;
+    };
+    host.innerHTML = renderNode(tree, []);
+    if (readOnly) return;
+    const read = (input, node, key) => {
+      const text = input.value.trim();
+      const before = initialValue(input)[key];
+      if (Array.isArray(node[key])) {
+        const parts = [...new Set(text.split(/[\s,，、;；]+/).filter(Boolean))];
+        if (!parts.length) return { error: '至少要填一個代碼。' };
+        if (intList(node.op)) {
+          const wrong = parts.find(part => !/^-?\d+$/.test(part));
+          if (wrong) return { error: `「${wrong}」不是整數，請把每個數字分開寫，例如 1, 2, 3。` };
+        }
+        const range = parts.find(part => /.[-~～–—至到]/.test(part) && !before.map(String).includes(part));
+        if (range) return { error: `「${range}」看起來是一段範圍，系統看不懂。請把每個代碼分開寫，例如 C18, C19, C20。` };
+        const shapes = new Set(before.map(shapeOf));
+        const odd = parts.filter(part => !before.map(String).includes(part) && !shapes.has(shapeOf(part)));
+        // 沒有改到的代碼保留原本的型別，改回原樣時才不會被當成有修改。
+        const kept = new Map(before.map(item => [String(item), item]));
+        return { value: parts.map(part => kept.has(part) ? kept.get(part) : intList(node.op) ? Number(part) : part),
+          warning: odd.length ? `「${odd.join('、')}」的寫法和原本的代碼（例如 ${before[0]}）不一樣，請確認沒有打錯。` : '' };
+      }
+      if (!text) return { error: input.validity?.badInput ? '請填數字。' : '這裡不能空白。' };
+      if (textKey(node.op, key)) return { value: text };
+      const number = Number(text);
+      if (!Number.isFinite(number) || Math.abs(number) > 1000000 || (node.op !== 'bed_at_least' && !Number.isInteger(number))) return { error: '請填整數。' };
+      if (node.op === 'bed_at_least' && number < 0) return { error: '不能小於 0。' };
+      return { value: number };
+    };
+    const initialValue = input => JSON.parse(input.dataset.path).reduce((node, key) => node[key], initial);
+    host.oninput = event => {
+      if (!event.target.matches('[data-simple-key]')) return;
+      // 同一句的上下限要一起看，所以整句重新檢查。
+      const line = event.target.closest('.simple-rule-line');
+      const inputs = [...line.querySelectorAll('[data-simple-key]')];
+      const node = get(JSON.parse(event.target.dataset.path));
+      const results = inputs.map(input => read(input, node, input.dataset.simpleKey));
+      let error = results.find(result => result.error)?.error || '';
+      const next = Object.fromEntries(inputs.map((input, index) => [input.dataset.simpleKey, results[index].value]));
+      const crossed = !error && (next.min > next.max || next.min_days > next.max_days);
+      if (crossed) error = '前面的數字不能比後面的大。';
+      inputs.forEach((input, index) => input.classList.toggle('is-invalid', crossed || Boolean(results[index].error)));
+      const message = line.nextElementSibling;
+      const warning = results.find(result => result.warning)?.warning || '';
+      message.textContent = error || warning;
+      message.hidden = !message.textContent;
+      message.classList.toggle('text-danger', Boolean(error));
+      message.classList.toggle('simple-rule-warning', !error);
+      if (error) return;
+      Object.assign(node, next);
+      onChange?.(clone(tree));
+    };
+  };
+
   function createRuleEditorCore(initial, fieldLabels) {
     const fields = Object.entries(fieldLabels).sort(([a], [b]) => a.localeCompare(b, undefined, {numeric:true}));
     const firstField = fields[0]?.[0] || '';
@@ -205,7 +290,7 @@
           const summary = el.closest('label')?.querySelector('[data-selected-fields]');
           if (summary) summary.outerHTML = selectedFields(node[key]);
         }
-        else if (listKey(key)) node[key] = el.value.split(/[,，\n]/).map(v => v.trim()).filter(Boolean)
+        else if (listKey(key)) node[key] = el.value.split(/[,，、\n]/).map(v => v.trim()).filter(Boolean)
           .map(v => key === 'invalid_values' && v === blankToken ? '' : (intList(node.op) && /^-?\d+$/.test(v) ? Number(v) : v));
         else if (isField(key)) node[key] = el.value;
         else if (textKey(node.op, key)) node[key] = el.value;

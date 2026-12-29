@@ -11,28 +11,44 @@
   <header class="page-head">
     <div>
       <h1>權限申請</h1>
-      <p class="lead">申請、啟用與管理您的系統存取金鑰。</p>
+      <p class="lead">申請與查看您的系統存取金鑰。</p>
     </div>
   </header>
 
   <section class="key-workbench" aria-labelledby="key-application-title">
     <div class="key-form-zone">
       <h2 id="key-application-title">申請新的存取金鑰</h2>
-      <p class="key-form-intro">請說明使用需求與預計借用時間；申請送出後，須由管理員審核。</p>
+      <p class="key-form-intro">請說明使用需求，並選擇要使用的時間；申請送出後，須由管理員審核。</p>
       <form class="key-form-grid" method="post" action="{{ url_for('key_application.create_application') }}" onsubmit="event.preventDefault(); Swal.fire({ title: '確認送出', text: '確定要送出此存取金鑰申請嗎？', icon: 'question', showCancelButton: true, confirmButtonColor: '#2563eb', cancelButtonColor: '#6c757d', confirmButtonText: '送出申請', cancelButtonText: '取消' }).then((result) => { if (result.isConfirmed) { this.submit(); } });">
         <div class="key-form-field--full">
           <label class="form-label" for="applicationContent">使用需求 
             <span class="text-danger">*</span>
           </label>
-          <textarea id="applicationContent" class="form-control" name="content" maxlength="50" required placeholder="請簡述 Key 使用需求（最多 50 字）"></textarea>
+          <textarea id="applicationContent" class="form-control" name="content" maxlength="50" required placeholder="請簡述 Key 使用需求(最多50字)"></textarea>
         </div>
-        <div>
-          <label class="form-label" for="usageDays">借用時間 <span class="text-danger">*</span></label>
-          <div class="input-group">
-            <input id="usageDays" class="form-control" name="usage_days" type="number" min="1" max="32767" required placeholder="30">
-            <span class="input-group-text">天</span>
+        <fieldset class="key-form-field--full key-scopes">
+          <legend class="form-label">要修改的資料(可複選)<span class="text-danger">*</span></legend>
+          {% for value, label in scope_labels.items() %}
+          <label class="key-scope"><input class="form-check-input" type="checkbox" name="scopes" value="{{ value }}"> {{ label }}</label>
+          {% endfor %}
+        </fieldset>
+        <div class="key-form-field--full key-period" data-max-days="{{ max_days }}">
+          <div>
+            <label class="form-label" for="startTime">開始時間 <span class="text-danger">*</span></label>
+            <input id="startTime" class="form-control" name="start_time" type="datetime-local" required>
+            <div class="key-quick"><button type="button" data-start-now>現在</button></div>
+          </div>
+          <div>
+            <label class="form-label" for="endTime">結束時間 <span class="text-danger">*</span></label>
+            <input id="endTime" class="form-control" name="end_time" type="datetime-local" required>
+            <div class="key-quick" aria-label="從開始時間起算">
+              <button type="button" data-add-days="1">1 天後</button>
+              <button type="button" data-add-days="7">7 天後</button>
+              <button type="button" data-add-days="{{ max_days }}">{{ max_days }} 天後</button>
+            </div>
           </div>
         </div>
+        <p class="key-period-summary" id="periodSummary" aria-live="polite">最長可借用 {{ max_days }} 天。</p>
         <div>
           <button class="key-submit" type="submit"><i class="bi bi-send"></i>送出申請</button>
         </div>
@@ -41,14 +57,14 @@
 
     <aside class="key-process-zone" aria-label="申請流程說明">
       <h3>申請流程</h3>
-      <p>核准後仍需由您自行啟用，借用期限會自啟用當日開始計算。</p>
+      <p>核准後，金鑰在您選擇的時間內可以使用，不用另外啟用。</p>
       <ol class="key-process-list">
-        <li><strong>填寫申請</strong>說明使用需求及借用時間。</li>
+        <li><strong>填寫申請</strong>說明使用需求、要修改的資料，並選擇開始和結束時間。</li>
         <li><strong>管理員審核</strong>核准後會產生專屬金鑰。</li>
-        <li><strong>啟用使用</strong>啟用後即可開始使用，並開始計時。</li>
+        <li><strong>開始使用</strong>到了開始時間就能輸入金鑰；結束時間一到，立即停止使用。</li>
       </ol>
       <div class="key-notice">
-        <i class="bi bi-info-circle"></i><span>請妥善保管金鑰，勿提供給未授權人員。</span>
+        <i class="bi bi-info-circle"></i><span>請盡早送出申請：如果核准時已過開始時間，結束時間不會往後延。請妥善保管金鑰，勿提供給未授權人員。</span>
       </div>
     </aside>
   </section>
@@ -57,7 +73,7 @@
     <header class="key-history-head">
       <div>
         <h2 id="key-history-title">申請紀錄</h2>
-        <p>查看各筆申請的審核、啟用與到期狀態。</p>
+        <p>查看各筆申請的審核結果與使用時間。</p>
       </div>
       <span class="key-history-count">共 {{ applications|length }} 筆</span>
     </header>
@@ -70,25 +86,21 @@
         </div>
         <div class="key-record-main">
           <div class="key-record-top">
-            <span class="key-record-title">API Key 申請</span>
-            {% if item.Status == 'Pending' %}<span class="key-status key-status--pending">待審核</span>
-            {% elif item.Status == 'Approved' %}<span class="key-status key-status--approved">已核准，等待啟用</span>
-            {% elif item.Status == 'Active' %}<span class="key-status key-status--active">已完成啟用</span>
-            {% elif item.Status == 'Rejected' %}<span class="key-status key-status--rejected">審核未通過</span>
-            {% else %}<span class="key-status key-status--expired">啟用金鑰已過期</span>{% endif %}
+            <span class="key-record-title">可修改：{{ item.scope_text }}</span>
+            <span class="key-status key-status--{{ item.progress_style }}">{{ item.progress_text }}</span>
           </div>
           <div class="key-record-data">
             <div><span class="key-record-label">申請時間</span>
-              <div class="key-record-value">{{ item.CreatedAt or '—' }}</div>
+              <div class="key-record-value">{{ item.CreatedAt.strftime('%Y-%m-%d %H:%M') if item.CreatedAt else '—' }}</div>
             </div>
-            <div><span class="key-record-label">開始日期</span>
-              <div class="key-record-value">{{ item.Start_time or '—' }}</div>
+            <div><span class="key-record-label">開始時間</span>
+              <div class="key-record-value">{{ item.Start_time.strftime('%Y-%m-%d %H:%M') if item.Start_time else '—' }}</div>
             </div>
-            <div><span class="key-record-label">結束日期</span>
-              <div class="key-record-value">{{ item.End_time or '—' }}</div>
+            <div><span class="key-record-label">結束時間</span>
+              <div class="key-record-value">{{ item.End_time.strftime('%Y-%m-%d %H:%M') if item.End_time else '—' }}</div>
             </div>
-            <div><span class="key-record-label">是否啟用</span>
-              <div class="key-record-value">{% if item.Status in ['Active', 'Expired'] %}已啟用{% else %}未啟用{% endif %}</div>
+            <div><span class="key-record-label">借用時間</span>
+              <div class="key-record-value">{{ item.duration }}</div>
             </div>
             <div>
               <span class="key-record-label">金鑰</span>
@@ -106,7 +118,8 @@
             <summary>查看詳細資訊</summary>
             <div class="key-detail-grid">
               <div><span class="key-record-label">使用需求</span><div class="key-record-value">{{ item.Content }}</div></div>
-              <div><span class="key-record-label">申請天數</span><div class="key-record-value">{{ item.Usage_days }} 天</div></div>
+              <div><span class="key-record-label">審核人</span><div class="key-record-value">{{ item.ReviewerName or '—' }}</div></div>
+              <div><span class="key-record-label">審核時間</span><div class="key-record-value">{{ item.ReviewedAt.strftime('%Y-%m-%d %H:%M') if item.ReviewedAt else '—' }}</div></div>
               <div><span class="key-record-label">拒絕理由</span><div class="key-record-value">{{ item.RejectionReason or '—' }}</div></div>
             </div>
           </details>

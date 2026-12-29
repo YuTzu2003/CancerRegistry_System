@@ -103,7 +103,7 @@ def register_main_routes(app, app_env, login_required):
                 cursor.execute("SELECT COUNT(*) AS PendingCount FROM dbo.User_applications WHERE Status = 'Pending'")
                 pending_application_count = int(getattr(cursor.fetchone(), "PendingCount", 0) or 0)
             else:
-                cursor.execute("SELECT TOP 1 Status FROM dbo.User_applications WHERE UserID = ? ORDER BY CreatedAt DESC", session["userid"])
+                cursor.execute("SELECT TOP 1 CASE WHEN Status = 'Active' AND End_time >= GETDATE() THEN 'Approved' ELSE Status END FROM dbo.User_applications WHERE UserID = ? ORDER BY CreatedAt DESC", session["userid"])
                 row = cursor.fetchone()
                 key_application_status = row[0] if row and row[0] in {"Approved", "Rejected"} else ""
             conn.close()

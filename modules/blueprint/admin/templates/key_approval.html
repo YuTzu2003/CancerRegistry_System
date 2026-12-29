@@ -11,14 +11,14 @@
   <header class="review-intro">
     <div>
       <h1>金鑰申請審核</h1>
-      <p>確認使用需求與借用時間後，再做出核准或拒絕決策。</p>
+      <p>確認使用需求、可修改的資料與借用時間後，再做出核准或拒絕決策。</p>
     </div>
   </header>
   <section class="review-guide" aria-label="審核說明">
     <i class="bi bi-shield-check"></i>
     <div>
       <h2>僅處理待審核申請</h2>
-      <p>核准後將產生金鑰，並由使用者自行啟用；拒絕原因會顯示給申請者。</p>
+      <p>核准後將產生金鑰，使用者只能在申請的時間內使用；拒絕原因會顯示給申請者。</p>
     </div>
     <strong class="review-pending-count">目前共 {{ pending_applications|length }} 筆待審核</strong>
   </section>
@@ -34,20 +34,22 @@
           <i class="bi bi-person"></i>
         </div>
         <div class="review-person"><div class="review-person-heading"><span class="review-user">{{ item.UserName }}</span><span class="review-status">待審核</span></div><span class="review-account">@{{ item.UserID }}</span></div>
-        <time class="review-time">申請時間<br>{{ item.CreatedAt }}</time>
+        <time class="review-time">申請時間<br>{{ item.CreatedAt.strftime('%Y-%m-%d %H:%M') if item.CreatedAt else '—' }}</time>
       </div>
       <div class="review-content">
         <div class="review-detail-grid">
           <div class="review-detail"><span class="review-detail-label">使用需求</span><p class="review-request">{{ item.Content }}</p></div>
-          <div class="review-detail"><span class="review-detail-label">借用時間</span><p class="review-days">{{ item.Usage_days }} 天</p></div>
+          <div class="review-detail"><span class="review-detail-label">可修改的資料</span><p class="review-request">{{ item.scope_text }}</p></div>
+          <div class="review-detail"><span class="review-detail-label">借用時間</span>{% if item.duration %}<p class="review-request">{{ item.Start_time.strftime('%Y-%m-%d %H:%M') }}<br>至 {{ item.End_time.strftime('%Y-%m-%d %H:%M') }}</p><p class="review-days">共 {{ item.duration }}</p>{% else %}<p class="review-days">{{ item.Usage_days }} 天</p>{% endif %}</div>
         </div>
         <div class="review-decision">
           <form method="post" action="{{ url_for('key_approval.approve', application_id=item.Application_id) }}">
-            <button class="review-approve" type="submit">
+            <button class="review-approve" type="submit"{% if item.Overdue %} disabled{% endif %}>
               <i class="bi bi-check-lg me-1"></i>核准申請
             </button>
           </form>
           <button class="review-show-reject" type="button" data-reject-url="{{ url_for('key_approval.reject', application_id=item.Application_id) }}" data-user-name="{{ item.UserName }}">拒絕</button>
+          {% if item.Overdue %}<span class="review-overdue">已超過申請的結束時間，請拒絕並請對方重新申請。</span>{% endif %}
         </div>
       </div>
     </article>
@@ -55,12 +57,39 @@
     <div class="review-empty"><div><i class="bi bi-check2-circle"></i><strong>目前沒有待審核申請</strong><p>新的申請送出後會顯示於此。</p></div></div>
     {% endfor %}
   </section>
+  <section class="review-sheet review-history" aria-labelledby="review-history-title">
+    <header class="review-sheet-head">
+      <h2 id="review-history-title">審核紀錄</h2>
+      <span>最近 {{ history_limit }} 筆，新到舊</span>
+    </header>
+    {% if reviewed_applications %}
+    <div class="table-responsive">
+      <table class="table align-middle mb-0 review-table">
+        <thead><tr><th>申請人</th><th>使用需求</th><th>可修改的資料</th><th>借用時間</th><th>結果</th><th>審核人</th></tr></thead>
+        <tbody>
+          {% for item in reviewed_applications %}
+          <tr>
+            <td class="text-nowrap"><strong>{{ item.UserName }}</strong><small>@{{ item.UserID }}</small></td>
+            <td class="review-table-text">{{ item.Content }}</td>
+            <td class="review-table-text">{{ item.scope_text }}</td>
+            <td class="text-nowrap">{% if item.duration %}{{ item.Start_time.strftime('%Y-%m-%d %H:%M') }}<br>至 {{ item.End_time.strftime('%Y-%m-%d %H:%M') }}{% else %}{{ item.Usage_days }} 天{% endif %}</td>
+            <td class="review-table-text"><span class="review-result review-result--{{ item.progress_style }}">{{ item.progress_text }}</span>{% if item.RejectionReason %}<small>原因：{{ item.RejectionReason }}</small>{% endif %}</td>
+            <td class="text-nowrap">{{ item.ReviewerName or '—' }}{% if item.ReviewedAt %}<small>{{ item.ReviewedAt.strftime('%Y-%m-%d %H:%M') }}</small>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="review-history-empty">還沒有審核過的申請。</p>
+    {% endif %}
+  </section>
 </main>
 <div class="modal fade" id="rejectApplicationModal" tabindex="-1" aria-labelledby="rejectApplicationTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <form class="modal-content border-0 shadow" id="rejectApplicationForm" method="post">
       <div class="modal-header bg-light"><h5 class="modal-title fw-bold" id="rejectApplicationTitle">拒絕申請</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button></div>
-      <div class="modal-body p-4"><p class="text-secondary small mb-3" id="rejectApplicationHint"></p><label class="form-label fw-bold" for="rejectReason">拒絕原因 <span class="text-danger">*</span></label><textarea class="form-control" id="rejectReason" name="reason" maxlength="500" required rows="4" placeholder="請輸入拒絕原因（使用者可查看）"></textarea></div>
+      <div class="modal-body p-4"><p class="text-secondary mb-3" id="rejectApplicationHint"></p><label class="form-label fw-bold" for="rejectReason">拒絕原因 <span class="text-danger">*</span></label><textarea class="form-control" id="rejectReason" name="reason" maxlength="500" required rows="4" placeholder="請輸入拒絕原因(使用者可查看)"></textarea></div>
       <div class="modal-footer bg-light"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button class="btn btn-danger" type="submit">確認拒絕</button></div>
     </form>
   </div>

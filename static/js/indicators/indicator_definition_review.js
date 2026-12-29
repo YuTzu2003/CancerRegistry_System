@@ -163,7 +163,7 @@
     const returning = target === 'DRAFT';
     const messages = {
       PUBLISHED: '核准後，此完整版本會提供給使用者進行監測指標分析。',
-      DRAFT: '退回後，建立者可回到資料維護頁修改並再次送審。',
+      DRAFT: '退回後，建立者可回到「指標定義維護」修改並再次送審。',
       PENDING: '送審後，版本會出現在待審核清單。',
       INACTIVE: '停用後，使用者不能再將此版本用於新的分析。',
     };

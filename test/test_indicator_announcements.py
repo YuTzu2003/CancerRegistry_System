@@ -9,10 +9,15 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from openpyxl import load_workbook
+
 import modules.services  # noqa: F401  先載入，避免指標模組循環匯入
+from modules.blueprint.indicators.announcement_check import check_announcements
 from modules.blueprint.indicators.announcement_compare import compare_announcements
+from modules.blueprint.indicators.announcement_excel import build_comparison_workbook
 from modules.blueprint.indicators.announcement_parser import FIELD_LABELS, _Builder, _finish, parse_announcement
 from modules.blueprint.indicators.announcement_rules import read_conditions
+from modules.blueprint.indicators.announcement_suggest import build_draft
 from modules.blueprint.indicators.definition_versions import default_definition
 from modules.blueprint.indicators.rule import evaluate_rule
 
@@ -138,6 +143,50 @@ class TableTest(unittest.TestCase):
         self.assertEqual(result['fields']['denominator_fields'], '個案分類(2.3)=1')
 
 
+class CheckTest(unittest.TestCase):
+    """欄位比對沒有發現的更動，逐字檢查要找得到。"""
+
+    @staticmethod
+    def check(old_text='1. 部位＝C18', new_text='1. 部位＝C18', old_note=None, new_note=None, images=()):
+        def content(text, note, pictures):
+            notes = [{'group': '大腸癌', 'cancer_key': 'Colon_Rectum', 'areas': [[1, 0, 0, 9, 9, note]]}] if note else []
+            entry = {**item('Colon_Rectum', 2, '測試指標的比率'), 'areas': [[2, 0, 0, 9, 9, text]]}
+            return {'items': [entry], 'warnings': [], 'indicator_count': 1, 'period': None, 'notes': notes, 'images': pictures}
+        return check_announcements(content(old_text, old_note, []), content(new_text, new_note, list(images)))
+
+    def test_change_the_fields_did_not_catch(self):
+        self.assertEqual(self.check()['tables'][0]['state'], 'same')
+        self.assertEqual(self.check(new_text='１．部位 = C18。')['tables'][0]['state'], 'same')
+        for text in ('1. 部位＝C19', '1. 部位＝C18 但排除 C18.1', '1. 部位＝C18(減)', '1. 部位≠C18'):
+            self.assertEqual(self.check(new_text=text)['tables'][0]['state'], 'slight', text)
+
+    def test_notes_outside_the_tables(self):
+        self.assertEqual(self.check(old_note='說明：C18', new_note='說明: C18')['notes'], [])
+        for old, new in ((None, '不包含 C18.1'), ('不包含 C18.1', None), ('排除 8240', '排除 8241')):
+            notes = self.check(old_note=old, new_note=new)['notes']
+            self.assertEqual([(note['cancer_key'], note['old_page'], note['page']) for note in notes],
+                             [('Colon_Rectum', 1 if old else None, 1 if new else None)])
+
+    def test_changed_picture_is_reported(self):
+        self.assertEqual(self.check(images=[[5, 'a']])['image_pages'], [5])
+
+
+class SplitHeadingTest(unittest.TestCase):
+    def test_heading_split_by_a_page_break_reads_the_same(self):
+        start = [(1, ['', '指標群組', '', '大腸癌']), (1, ['', '指標編號', '', '2']), (1, ['指標名稱', '測試的比率'])]
+
+        def read(rows):
+            builder = _Builder()
+            for page, row in start + rows:
+                builder.row(row, page)
+            return _finish(builder.items[0])['fields']
+        whole = read([(1, ['癌登資料選用欄位', '分子', '甲']), (1, ['分母', '部位=C18']), (1, ['分母\n排除', '手術方式\n(4.1.4)<30'])])
+        split = read([(1, ['癌登資料選用欄位', '分子', '甲']), (1, ['分母', '部位=C18']), (1, ['分母', '手術方式']),
+                      (2, ['', '排除', '(4.1.4)<30'])])
+        self.assertEqual(whole, split)
+        self.assertEqual(whole['denominator_fields'], '部位=C18\n排除條件：\n手術方式\n(4.1.4)<30')
+
+
 @unittest.skipUnless(os.getenv('ANNOUNCEMENT_OLD') and os.getenv('ANNOUNCEMENT_NEW'), '沒有指定公告 PDF')
 class RealAnnouncementTest(unittest.TestCase):
     @classmethod
@@ -162,6 +211,31 @@ class RealAnnouncementTest(unittest.TestCase):
         self.assertEqual(found['text'], {('Oral_Cavity', 1), ('Esophagus', 4), ('Colon_Rectum', 1), ('Liver', 1),
                                          ('Cervix_Uteri', 2), ('Cervix_Uteri', 4), ('Cervix_Uteri', 5),
                                          ('Corpus_Uteri', 5), ('Corpus_Uteri', 6), ('Corpus_Uteri', 7)})
+
+    def test_nothing_is_left_unmarked(self):
+        check = check_announcements(self.old, self.new, default_definition())
+        self.assertEqual({(entry['cancer_key'], entry['number']) for entry in check['tables'] if entry['state'] == 'slight'},
+                         {('Cervix_Uteri', 3), ('Breast', 3), ('Liver', 5)})
+        self.assertEqual([(note['cancer_key'], note['page']) for note in check['notes']], [('Colon_Rectum', 12)])
+        self.assertEqual(check['image_pages'], [])
+        self.assertEqual(len(check['tables']), len(self.new['items']))
+
+    def test_excel_has_every_change_once(self):
+        definition = default_definition()
+        info = {'period_text': '測試', 'filename': 'a.pdf'}
+        record = {'old': info, 'new': info, 'version': {'name': '系統基準'}, 'created_at': '', 'result': self.result}
+        book = load_workbook(build_comparison_workbook(record, build_draft(self.old, self.new, definition),
+                                                       check_announcements(self.old, self.new, definition)))
+        self.assertEqual(book.sheetnames, ['要確認的指標', '其他更動（參考）', '比對說明'])
+        # Excel 不接受這些字當工作表名稱，全形也不行，否則開檔會說內容有問題。
+        self.assertFalse(set(''.join(book.sheetnames)) & set(':/\\?*[]：／＼？＊［］'))
+        rows = list(book['要確認的指標'].iter_rows(min_row=2, values_only=True))
+        self.assertEqual([row[:2] for row in rows], [('結腸、直腸癌', 2), ('乳癌', 4), ('子宮體癌', 3), ('子宮體癌', 4)])
+        self.assertIn('排除 C18.1', rows[0][3])
+        kinds = [row[0] for row in book['其他更動（參考）'].iter_rows(min_row=2, values_only=True)]
+        fields = [field for change in self.result['changes'] for field in change['fields']]
+        self.assertEqual(kinds.count('只改文字'), sum(field['status'] == 'text' for field in fields))
+        self.assertEqual((kinds.count('表格以外的說明'), kinds.count('有小差異'), kinds.count('系統已符合')), (1, 3, 1))
 
     def test_indicators_missing_in_system(self):
         self.assertEqual({(entry['cancer_key'], entry['number']) for entry in self.result['missing_in_system']},

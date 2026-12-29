@@ -5,6 +5,19 @@
 <style>
   .announce-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; }
   .announce-head > div { flex:1 1 300px; }
+  .announce-steps { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin:0 0 20px; padding:0; list-style:none; }
+  .announce-steps li { display:flex; align-items:center; gap:12px; padding:12px 16px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-secondary, #64748b); min-width:0; }
+  .announce-steps b { display:grid; flex:0 0 30px; height:30px; place-items:center; border:1px solid currentColor; border-radius:50%; }
+  .announce-steps strong { display:block; color:var(--text); }
+  .announce-steps li[aria-current="step"] { border-color:var(--blue-600, #2563eb); box-shadow:0 0 0 1px var(--blue-600, #2563eb); }
+  .announce-steps li[aria-current="step"] b { border-color:var(--blue-600, #2563eb); background:var(--blue-600, #2563eb); color:#fff; }
+  .announce-steps li.is-done b { border-color:#166534; background:#166534; color:#fff; }
+  .announce-fold > summary { cursor:pointer; list-style-position:inside; }
+  .announce-fold > summary h2 { display:inline; }
+  .announce-fold > summary::after { content:"點開查看"; color:var(--text-secondary, #64748b); }
+  .announce-fold[open] > summary::after { content:"收起"; }
+  .announce-fold > summary { display:flex; align-items:center; justify-content:space-between; }
+  .announce-hint { margin:8px 0 0; color:var(--text-secondary, #64748b); }
   .announce-inputs { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
   .announce-input { padding:16px; border:1px solid var(--border); border-radius:8px; background:var(--gray-50); min-width:0; }
   .announce-input .form-label { font-weight:600; }
@@ -23,6 +36,9 @@
   .announce-body { padding:4px 16px 16px; }
   .announce-field { padding-top:14px; }
   .announce-field + .announce-field { border-top:1px solid var(--border); margin-top:14px; }
+  .announce-group { font-size:.85rem; font-weight:700; margin:16px 0 0; color:var(--text-secondary, #64748b); }
+  .announce-source { margin-top:14px; }
+  .announce-source > summary { cursor:pointer; }
   .announce-field h4 { font-size:.95rem; font-weight:700; margin:0 0 8px; }
   .announce-findings { margin:0 0 10px; padding-left:20px; }
   .announce-texts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
@@ -42,28 +58,79 @@
   [data-theme="dark"] .announce-input, [data-theme="dark"] .announce-text { background:var(--surface); }
   [data-theme="dark"] .announce-text mark { background:#7f1d1d; }
   [data-theme="dark"] .announce-text.is-new mark { background:#14532d; }
-  @media (max-width: 767.98px) { .announce-inputs, .announce-texts { grid-template-columns:1fr; } }
+  .announce-draft-item, .announce-draft-note { padding:16px; margin-top:12px; }
+  .announce-draft-item h3 { font-size:1rem; font-weight:700; margin:0 0 12px; }
+  .announce-draft-item h3 span { display:block; font-weight:400; margin-top:4px; }
+  .announce-choice { display:inline-flex; align-items:baseline; gap:6px; margin-right:12px; }
+  .announce-options { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-top:16px; }
+  .announce-option { display:flex; gap:10px; padding:12px 14px; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
+  .announce-option:has(input:checked) { border-color:var(--blue-600, #2563eb); box-shadow:0 0 0 1px var(--blue-600, #2563eb); }
+  .announce-option:has(input:disabled) { opacity:.6; cursor:not-allowed; }
+  .announce-option input { flex:0 0 auto; }
+  .announce-option small { display:block; margin-top:2px; font-size:.9rem; color:var(--text-secondary, #64748b); }
+  .announce-shots { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-top:12px; }
+  .announce-shots figure { margin:0; min-width:0; }
+  .announce-shots figcaption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-bottom:6px; font-weight:600; }
+  .announce-shots figcaption a { font-weight:400; }
+  .announce-shots img { display:block; max-width:100%; height:auto; min-height:60px; border:1px solid var(--border); border-radius:6px; background:#fff; cursor:zoom-in; }
+  .announce-shots .announce-none { padding:24px 12px; border:1px dashed var(--border); border-radius:6px; text-align:center; color:var(--text-secondary, #64748b); }
+  .announce-diff { margin:4px 0 0; padding:0; list-style:none; }
+  .announce-diff li { margin-top:6px; padding:8px 12px; border-radius:6px; overflow-wrap:anywhere; }
+  .announce-diff li.is-add { background:#dcfce7; color:#14532d; }
+  .announce-diff li.is-remove { background:#fee2e2; color:#7f1d1d; }
+  .announce-rule { white-space:normal; }
+  .announce-rule ul { margin:0; padding-left:18px; }
+  .announce-draft-item .announce-texts + .announce-texts { margin-top:12px; }
+  .announce-step { font-size:1rem; font-weight:700; margin:28px 0 12px; }
+  .announce-trial { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; }
+  .announce-trial label { flex:0 1 150px; }
+  .announce-trial label:first-child:has(select), .announce-trial .announce-wide { flex:1 1 280px; min-width:0; }
+  .announce-table-wrap { overflow-x:auto; }
+  .announce-table-wrap table { min-width:620px; }
+  .rule-editor-inline { border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-top: 10px; }
+  .rule-editor-inline .rule-editor { max-height: 50vh; overflow-y: auto; }
+  .rule-editor-inline-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .rule-editor { text-align:left; max-height:65vh; overflow:auto; }
+  .rule-editor-node { position:relative; margin:8px 0; padding:12px; border:1px solid var(--border); border-radius:8px; }
+  .rule-editor-node > .rule-editor-node { margin-left:20px; border-left: 2px solid var(--border, #d1d5db); padding-left: 14px; border-radius: 0; border-top: none; border-right: none; border-bottom: none; }
+  .rule-editor-node > button[data-rule-remove] { float:right; }
+  .rule-editor-fields { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+  .rule-editor-fields label { flex:1 1 200px; }
+  .rule-editor-selected-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: .82rem; line-height: 1.4; }
+  .rule-editor-selected-label { color: var(--text-secondary, #64748b); }
+  .rule-editor-selected-chip { padding: 3px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--gray-100, #f1f5f9); color: var(--text, #1e293b); overflow-wrap: anywhere; }
+  [data-theme="dark"] .rule-editor-selected-chip { background: var(--surface); }
+  @media (max-width: 991.98px) { .announce-steps { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 767.98px) { .announce-inputs, .announce-texts, .announce-options, .announce-shots { grid-template-columns:1fr; } }
+  @media (max-width: 479.98px) { .announce-steps { grid-template-columns:1fr; } }
 </style>
 {% endblock %}
 {% block content %}
 <div class="page-head announce-head">
-  <div><h1>指標公告比對</h1><p class="lead">比對兩份「癌症診療核心測量指標」公告，並對照系統目前的指標規則。這裡只提供比對結果，不會修改指標定義。</p></div>
-  <a class="btn btn-outline-secondary" href="{{ url_for('indicators.indicator_definitions_page') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回指標資料維護</a>
+  <div><h1>指標公告比對</h1><p class="lead">系統會找出新公告改了哪些規則，你逐項決定要不要跟著改，再送給管理員核准。</p></div>
+  <a class="btn btn-outline-secondary" href="{{ url_for('indicators.indicator_definitions_page') }}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>返回指標定義維護</a>
 </div>
 
-<div id="announcementCompare" data-status-labels='{{ status_labels|tojson }}'>
+<div id="announcementCompare" data-status-labels='{{ status_labels|tojson }}' data-field-groups='{{ field_groups|tojson }}'>
+  <ol class="announce-steps" id="announceSteps">
+    {% for name, note in (('選公告', '選舊公告和新公告'), ('逐項決定', '每一項選要不要改'), ('送審', '建立待審核版本'), ('管理員核准', '核准後才能用在分析')) %}
+    <li{% if loop.first %} aria-current="step"{% endif %}><b>{{ loop.index }}</b><span><strong>{{ name }}</strong>{{ note }}</span></li>
+    {% endfor %}
+  </ol>
+
   <section class="card-flat">
-    <div class="section-head"><h2>選擇公告</h2></div>
+    <div class="section-head"><h2>1. 選公告</h2></div>
     <div class="section-body">
       <form id="announceForm">
         <div class="announce-inputs">
-          {% for side, label in (('old', '舊公告'), ('new', '新公告')) %}
+          {% for side, label, hint in (('old', '舊公告', '預設是系統裡最新的一份，請確認是新公告的前一版。'), ('new', '新公告', '上傳這次收到的公告 PDF；已經上傳過的，可以直接從選單選。')) %}
           <div class="announce-input">
             <label class="form-label" for="{{ side }}Announcement">{{ label }}</label>
             <select id="{{ side }}Announcement" class="form-select"><option value="">上傳新的 PDF</option></select>
             <div id="{{ side }}FileWrap" class="mt-2">
               <input id="{{ side }}File" class="form-control" type="file" accept=".pdf,application/pdf" aria-label="上傳{{ label }} PDF">
             </div>
+            <p class="announce-hint">{{ hint }}</p>
           </div>
           {% endfor %}
         </div>
@@ -80,12 +147,29 @@
     <div class="section-body" id="announceResultBody"></div>
   </section>
 
-  <section id="announceHistory" class="card-flat" hidden>
-    <div class="section-head"><h2>先前的比對</h2></div>
-    <div class="section-body" style="overflow-x:auto"><table class="announce-history"><thead><tr><th>比對時間</th><th>公告</th><th>對照版本</th><th>結果</th><th></th></tr></thead><tbody id="announceHistoryBody"></tbody></table></div>
+  <section id="announceDraft" class="card-flat" hidden>
+    <div class="section-head"><h2>2. 逐項決定要不要改</h2></div>
+    <div class="section-body" id="announceDraftBody"></div>
   </section>
+
+  <details id="announceAll" class="card-flat announce-fold" hidden>
+    <summary class="section-head"><h2>參考：檢查其他指標有沒有漏標</h2></summary>
+    <div class="section-body" id="announceAllBody"></div>
+  </details>
+
+  <details id="announceDetails" class="card-flat announce-fold" hidden>
+    <summary class="section-head"><h2>參考：公告更動明細</h2></summary>
+    <div class="section-body" id="announceDetailsBody"></div>
+  </details>
+
+  <details id="announceHistory" class="card-flat announce-fold" hidden>
+    <summary class="section-head"><h2>參考：先前的比對</h2></summary>
+    <div class="section-body" style="overflow-x:auto"><table class="announce-history"><thead><tr><th>比對時間</th><th>公告</th><th>對照版本</th><th>結果</th><th></th></tr></thead><tbody id="announceHistoryBody"></tbody></table></div>
+  </details>
 </div>
 {% endblock %}
 {% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/indicators/indicator_rule_editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/indicators/indicator_announcement_draft.js') }}"></script>
 <script src="{{ url_for('static', filename='js/indicators/indicator_announcements.js') }}"></script>
 {% endblock %}

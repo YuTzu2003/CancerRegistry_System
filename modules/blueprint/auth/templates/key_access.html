@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}資料維護金鑰驗證｜癌症資料登記{% endblock %}
-{% block page_title %}資料維護{% endblock %}
+{% block page_title %}{% if scope_label == '指標定義' %}指標定義維護{% else %}報表資料維護{% endif %}{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/key_access.css') }}">
@@ -14,7 +14,7 @@
         <p class="data-access__eyebrow">資料維護授權</p>
         <h1 class="data-access__title" id="dataAccessTitle">先驗證，再選擇更新內容。</h1>
       </div>
-      <p class="data-access__note">同一份授權可用於報表分析與指標模組的資料維護。</p>
+      <p class="data-access__note">金鑰只能修改申請時勾選的資料，要修改其他資料，請到「權限申請」另外申請。</p>
     </div>
     <form class="data-access__form" method="post" action="{{ url_for('auth.verify_data_update_access') }}">
       {% for name, value in (access_destination or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
@@ -22,13 +22,14 @@
         <div class="data-access__icon" aria-hidden="true"><i class="bi bi-key"></i></div>
         <h2>輸入授權金鑰</h2>
       </div>
-      <p>Key 必須屬於目前登入帳號，且仍在啟用期間內。</p>
+      <p>需要可以修改{% if scope_label %}「{{ scope_label }}」{% else %}「組織型態」或「全國資料」{% endif %}的金鑰，金鑰必須屬於目前登入帳號，且仍在啟用期間內。</p>
       <div>
         <label class="form-label fw-semibold" for="data-update-api-key">授權金鑰</label>
         <input id="data-update-api-key" name="api_key" class="form-control data-access__input" type="password" autocomplete="off" aria-describedby="dataAccessHelp" required autofocus>
         <div class="form-text" id="dataAccessHelp">驗證成功後會進入要維護的頁面。</div>
       </div>
       <button class="btn btn-dark data-access__submit" type="submit"><i class="bi bi-shield-check me-1"></i>驗證授權</button>
+      <a class="btn btn-outline-secondary data-access__apply" href="{{ url_for('key_application.application') }}">還沒有金鑰？前往申請</a>
     </form>
   </div>
 </section>

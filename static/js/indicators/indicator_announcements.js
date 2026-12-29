@@ -3,17 +3,20 @@
   if (!root) return;
 
   const labels = JSON.parse(root.dataset.statusLabels);
+  const fieldGroups = JSON.parse(root.dataset.fieldGroups);
   const order = ['rule', 'judge', 'match', 'text'];
   const form = document.getElementById('announceForm');
   const submit = document.getElementById('announceSubmit');
   const statusEl = document.getElementById('announceStatus');
   const resultSection = document.getElementById('announceResult');
   const resultBody = document.getElementById('announceResultBody');
+  const detailsSection = document.getElementById('announceDetails');
+  const detailsBody = document.getElementById('announceDetailsBody');
   const historySection = document.getElementById('announceHistory');
   const historyBody = document.getElementById('announceHistoryBody');
   const api = '/api/indicators/announcements';
   let current = null;
-  let filter = null;
+  let filter = 'important';
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -42,11 +45,23 @@
       <div class="announce-text is-new"><b>新公告</b>${segments(field.new)}</div>
     </div></div>`;
 
-  const itemHtml = item => `<details class="announce-item"${item.status === 'rule' || item.status === 'judge' ? ' open' : ''}>
+  // 計算規則排在最前面，說明文字其次；系統用不到的欄位只提一行。
+  const fieldsHtml = fields => {
+    const rules = fields.filter(field => fieldGroups.rule.includes(field.field));
+    const others = fields.filter(field => fieldGroups.other.includes(field.field));
+    const texts = fields.filter(field => !rules.includes(field) && !others.includes(field));
+    const group = (heading, items) => items.length ? `<p class="announce-group">${heading}</p>${items.map(fieldHtml).join('')}` : '';
+    return group('計算規則', rules) + group('說明文字', texts)
+      + (others.length ? `<p class="text-secondary small mt-3 mb-0">${others.map(field => escapeHtml(field.label)).join('、')}也有更動，系統沒有使用，不影響計算。</p>` : '');
+  };
+  // 「需要你決定的指標」裡的公告原文也用同一種畫法。
+  window.announcementFieldsHtml = fieldsHtml;
+
+  const itemHtml = item => `<details class="announce-item">
     <summary>${badge(item.status)}${item.in_system ? '' : '<span class="announce-status announce-status-none">系統沒有這項指標</span>'}${escapeHtml(title(item))}</summary>
     <div class="announce-body">
       ${item.notes.map(note => `<p class="mt-3 mb-0">${escapeHtml(note)}</p>`).join('')}
-      ${item.fields.map(fieldHtml).join('')}
+      ${fieldsHtml(item.fields)}
       <p class="text-secondary small mt-3 mb-0">公告第 ${item.page} 頁</p>
     </div></details>`;
 
@@ -59,17 +74,17 @@
   const listHtml = render => list => `<ul class="announce-list">${list.map(item => `<li>${render(item)}</li>`).join('')}</ul>`;
 
   const renderChanges = () => {
-    const items = current.result.changes.filter(item => !filter || item.status === filter);
+    const items = current.result.changes.filter(item => filter === 'important' ? item.status !== 'text' : item.status === filter);
     document.getElementById('announceChanges').innerHTML = items.length
       ? groupHtml(items, list => list.map(itemHtml).join(''))
       : '<p class="text-secondary mb-0">沒有這一類的更動。</p>';
-    resultBody.querySelectorAll('.announce-filter').forEach(button =>
-      button.setAttribute('aria-pressed', String((button.dataset.status || null) === filter)));
+    detailsBody.querySelectorAll('.announce-filter').forEach(button =>
+      button.setAttribute('aria-pressed', String(button.dataset.status === filter)));
   };
 
   const renderResult = record => {
     current = record;
-    filter = null;
+    filter = 'important';
     const { result } = record;
     const button = (status, text, count) => `<button type="button" class="announce-filter" data-status="${status}">${text}<strong>${count}</strong></button>`;
     const section = (heading, note, html) => `<details class="announce-item mt-3"><summary><strong>${heading}</strong></summary><div class="announce-body"><p class="text-secondary mt-3 mb-0">${note}</p>${html}</div></details>`;
@@ -83,9 +98,10 @@
         </div>
         <a class="btn btn-outline-dark" href="${api}/results/${record.id}/excel"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>下載 Excel</a>
       </div>
-      ${result.warnings.length ? `<div class="alert alert-warning"><ul class="mb-0">${result.warnings.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul></div>` : ''}
+      ${result.warnings.length ? `<div class="alert alert-warning"><ul class="mb-0">${result.warnings.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul></div>` : ''}`;
+    detailsBody.innerHTML = `
       <div class="announce-filters" role="group" aria-label="篩選判斷結果">
-        ${button('', '全部更動', result.changes.length)}${order.map(status => button(status, labels[status], result.counts[status])).join('')}
+        ${button('important', '重要更動', result.changes.length - result.counts.text)}${order.map(status => button(status, labels[status], result.counts[status])).join('')}
       </div>
       <div id="announceChanges"></div>
       ${result.system_gaps.length ? section(`公告沒有更動，但系統規則和公告不同（${result.system_gaps.length} 項）`,
@@ -98,13 +114,19 @@
         '新公告裡找不到這些指標，請確認是否仍要保留。',
         groupHtml(result.not_announced, listHtml(item => escapeHtml(`${item.number}. ${item.name}`)))) : ''}`;
     resultSection.hidden = false;
+    detailsSection.hidden = false;
     renderChanges();
+    document.dispatchEvent(new CustomEvent('announcement:result', { detail: {
+      id: record.id,
+      // 公告新增、系統還沒有的指標，沒有現有規則可以改，要另外提醒。
+      added: result.changes.filter(item => item.kind === 'added' && !item.in_system),
+    } }));
   };
 
-  resultBody.addEventListener('click', event => {
+  detailsBody.addEventListener('click', event => {
     const button = event.target.closest('.announce-filter');
     if (!button) return;
-    filter = button.dataset.status || null;
+    filter = button.dataset.status;
     renderChanges();
   });
 

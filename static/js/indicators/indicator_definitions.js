@@ -47,6 +47,7 @@
   let originals = {};
   let sourceFingerprint = '';
   let originalVersionDescription = '';
+  let openIndicator = null;
   const draftStatus = document.getElementById('definitionDraftStatus');
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const fetchJson = async (url, options = {}) => {
@@ -210,6 +211,14 @@
     const changed = Object.keys(drafts).filter(isChanged);
     const names = changed.map(key => [...cancerSelect.options].find(option => option.value === key)?.textContent || key);
     draftStatus.textContent = names.length ? `尚未儲存的癌別：${names.join('、')}` : '尚未修改任何癌別。';
+    const before = originals[currentData?.cancer_key], after = drafts[currentData?.cancer_key]?.values;
+    contents.querySelectorAll('[data-changed-tag]').forEach(tag => {
+      const id = tag.closest('[data-indicator-list-row]').dataset.indicatorListRow;
+      const pick = values => JSON.stringify([values?.descriptions.find(item => String(item.id) === id), values?.ruleTrees[id]]);
+      const removed = after?.removed.includes(Number(id));
+      tag.textContent = removed ? '會移除' : '已修改';
+      tag.hidden = !removed && !(before && after && pick(before) !== pick(after));
+    });
   };
   const captureDraft = () => {
     if (!editing || !currentData) return;
@@ -237,14 +246,13 @@
       const sections = values.ruleTrees?.[card.dataset.ruleIndicator];
       if (sections) card.querySelectorAll('[data-rule-tree]').forEach(input => {
         input.value = JSON.stringify(sections[input.dataset.ruleTree]);
-        const summary = card.querySelector(`[data-rule-summary="${input.dataset.ruleTree}"]`);
-        if (summary) summary.textContent = window.describeIndicatorRule(sections[input.dataset.ruleTree], currentData?.field_labels || {});
       });
+      renderSimpleRules(card);
     });
     contents.querySelectorAll('[data-nav-indicator]').forEach(btn => {
       const id = btn.dataset.navIndicator;
       const nameEl = contents.querySelector(`[data-description="name"][data-indicator="${id}"]`);
-      const listRow = btn.closest('tr');
+      const listRow = btn.closest('[data-indicator-list-row]');
       if (nameEl && listRow) listRow.querySelector('.definition-list-name').textContent = nameEl.value || '未命名';
       if (listRow) listRow.classList.toggle('removed', values.removed.includes(Number(id)));
     });
@@ -362,7 +370,7 @@
       </div>`;
     };
     host.innerHTML = indicators.map((item, index) => `<details class="definition-indicator" data-new-indicator-card open>
-      <summary>\u65b0\u589e\u6307\u6a19 ${index + 1}${item.name ? `?${escapeHtml(item.name)}` : ''}</summary>
+      <summary>\u65b0\u589e\u6307\u6a19 ${index + 1}${item.name ? `：${escapeHtml(item.name)}` : ''}</summary>
       <div class="definition-indicator-body">
         <div class="row g-3">
           <label class="col-md-8">\u6307\u6a19\u540d\u7a31<input class="form-control mt-2" data-new-name maxlength="3000" required value="${escapeHtml(item.name)}"></label>
@@ -387,63 +395,111 @@
       row.querySelector('[data-new-max]').required = range;
     });
   };
+  const renderSimpleRules = card => card.querySelectorAll('[data-rule-tree]').forEach(input => {
+    const host = card.querySelector(`[data-simple-rule="${input.dataset.ruleTree}"]`);
+    if (!host) return;
+    const original = currentData.rule_trees?.[card.dataset.ruleIndicator]?.[input.dataset.ruleTree];
+    window.renderSimpleRule(host, JSON.parse(input.value) ?? original, currentData.field_labels, {
+      onChange: tree => { input.value = JSON.stringify(tree); },
+    });
+  });
+  const setOpenIndicator = (id, { scroll = false } = {}) => {
+    openIndicator = id;
+    contents.querySelectorAll('[data-indicator-list-row]').forEach(card => {
+      const open = card.dataset.indicatorListRow === id;
+      card.classList.toggle('active', open);
+      const panel = card.querySelector('[data-indicator-panel]');
+      if (panel) panel.hidden = !open;
+      const button = card.querySelector('[data-nav-indicator]');
+      if (button) {
+        button.innerHTML = open ? '<i class="bi bi-chevron-up me-1" aria-hidden="true"></i>收合' : '<i class="bi bi-pencil me-1" aria-hidden="true"></i>編輯';
+        button.setAttribute('aria-expanded', String(open));
+      }
+      if (open && scroll) card.scrollIntoView({ block: 'start' });
+    });
+  };
+  // 還沒套用或填錯的修改不會進到草稿，離開或送審前要先處理。
+  const findPending = () => {
+    if (!editing) return null;
+    for (const card of contents.querySelectorAll('[data-rule-indicator]')) {
+      if (card.querySelector('[data-remove-indicator]')?.checked) continue;
+      const id = card.dataset.ruleIndicator;
+      const editor = card.querySelector('.rule-editor-inline');
+      if (editor) {
+        const label = editor.closest('[data-rule-editor-host]').dataset.ruleEditorHost === 'denominator' ? '分母' : '分子';
+        return { id, element: editor, message: `指標 ${id} 的${label}「進階修改」還開著，裡面的修改還沒有存進去。請先按「套用條件」；如果不要改，請按「取消」。` };
+      }
+      const invalid = card.querySelector('[data-simple-rule] .is-invalid');
+      if (invalid) return { id, element: invalid, message: `指標 ${id} 有條件沒有填對，請先修正紅框的地方。` };
+    }
+    return null;
+  };
+  const blockPending = () => {
+    const pending = findPending();
+    if (!pending) return false;
+    void warn(pending.message, pending.element, '還有修改沒完成', pending.id);
+    return true;
+  };
+  // 送出按鈕在頁面最下面，只在上方顯示文字會看不到，所以用視窗提醒再帶到要改的地方。
+  const warn = async (message, element = null, title = '還不能送出', id = null) => {
+    showStatus(message, true);
+    await Swal.fire({ icon: 'warning', title, text: message, confirmButtonText: '我知道了', confirmButtonColor: '#262a31', returnFocus: false, scrollbarPadding: false });
+    if (id) setOpenIndicator(id);
+    if (element?.isConnected) {
+      element.scrollIntoView({ block: 'center' });
+      element.focus?.({ preventScroll: true });
+    }
+  };
   const render = () => {
     const items = currentData.descriptions || [];
+    const typeLabels = { positive: '正向指標', negative: '負向指標', observation: '觀察指標' };
+    const plain = value => /^依已設定的分[子母]規則計算。$/.test(value || '') ? '' : (value || '');
     const renderRuleSection = (item, section) => {
       const label = section === 'denominator' ? '分母' : '分子';
       const key = `${section}_definition`;
       const tree = currentData.rule_trees?.[item.id]?.[section];
-      const summary = tree ? window.describeIndicatorRule(tree, currentData.field_labels) : '尚未設定條件';
-      return `<div class="definition-section"><h4>${label}</h4>
-        <label class="w-100">${label}說明<textarea class="form-control" data-description="${key}" data-indicator="${escapeHtml(item.id)}" rows="3" maxlength="3000" required>${escapeHtml(item[key])}</textarea></label>
-        <div class="small text-secondary mt-3">系統計算條件（用於分析）</div>
-        <div class="definition-rule-summary" data-rule-summary="${section}">${escapeHtml(summary)}</div>
-        <textarea hidden data-rule-tree="${section}">${escapeHtml(JSON.stringify(tree))}</textarea>
-        <button type="button" class="btn btn-outline-primary btn-sm mt-2" data-edit-rule-tree="${section}">編輯條件</button>
+      return `<section class="definition-section"><h4>${label}</h4>
+        <label class="w-100">${label}說明（給人看的文字）<textarea class="form-control" data-description="${key}" data-indicator="${escapeHtml(item.id)}" rows="2" maxlength="3000" required>${escapeHtml(item[key])}</textarea></label>
+        <div class="definition-rule-heading"><strong>${label}條件（系統用來計算）</strong><span class="small text-secondary">可以直接改框裡的數值和代碼；改了條件，上面的說明也要一起改。</span></div>
+        <div class="simple-rule" data-simple-rule="${section}"></div>
+        <textarea hidden data-rule-tree="${section}">${escapeHtml(JSON.stringify(tree ?? null))}</textarea>
+        <button type="button" class="btn btn-outline-secondary btn-sm mt-3" data-edit-rule-tree="${section}"><i class="bi bi-sliders me-1" aria-hidden="true"></i>進階修改（增減條件、換欄位）</button>
         <div data-rule-editor-host="${section}"></div>
-      </div>`;
+      </section>`;
     };
-    const typeLabels = { positive: '正向指標', negative: '負向指標', observation: '觀察指標' };
-    const list = items.map((item, idx) => {
-      const numeratorFields = window.describeIndicatorRule(currentData.rule_trees?.[item.id]?.numerator, currentData.field_labels);
-      const denominatorFields = window.describeIndicatorRule(currentData.rule_trees?.[item.id]?.denominator, currentData.field_labels);
-      const numeratorDefinition = item.numerator_definition === '依已設定的分子規則計算。' ? '—' : (item.numerator_definition || '—');
-      const denominatorDefinition = item.denominator_definition === '依已設定的分母規則計算。' ? '—' : (item.denominator_definition || '—');
-      return `<tr class="definition-list-row${editing && idx === 0 ? ' active' : ''}" data-indicator-list-row="${escapeHtml(item.id)}">
-      <td>${escapeHtml(String(item.id))}</td>
-      <td>${escapeHtml(typeLabels[item.direction] || item.direction || '—')}</td>
-      <td><span class="definition-list-name">${escapeHtml(item.name)}</span></td>
-      <td><span class="definition-list-text">${escapeHtml(item.selection_reason || '—')}</span></td>
-      <td><span class="definition-list-text">${escapeHtml(numeratorDefinition)}</span></td>
-      <td><span class="definition-list-text">${escapeHtml(denominatorDefinition)}</span></td>
-      <td><span class="definition-list-text">${escapeHtml(numeratorFields)}</span></td>
-      <td><span class="definition-list-text">${escapeHtml(denominatorFields)}</span></td>
-      <td><span class="definition-list-text">${escapeHtml(item.notes || '—')}</span></td>
-      ${editing ? `<td><button type="button" class="btn btn-outline-dark btn-sm definition-list-open" data-nav-indicator="${escapeHtml(item.id)}">編輯</button></td>` : ''}
-    </tr>`;
-    }).join('');
-    const panels = editing ? items.map((item, idx) => {
-      const sections = ['numerator', 'denominator'].map(section => renderRuleSection(item, section)).join('');
-      return `<div data-rule-indicator="${escapeHtml(item.id)}" data-indicator-panel${idx > 0 ? ' hidden' : ''}>
-        <div class="definition-current-indicator"><strong>指標 ${escapeHtml(String(item.id))}：${escapeHtml(item.name)}</strong><span class="small text-secondary">${escapeHtml(typeLabels[item.direction] || item.direction || '未設定指標屬性')}</span></div>
-        <div class="row g-3 definition-indicator-meta">
-          <label class="col-md-8">指標名稱<input class="form-control mt-2" data-description="name" data-indicator="${escapeHtml(item.id)}" maxlength="3000" required value="${escapeHtml(item.name)}"></label>
-          <label class="col-md-4">指標屬性<select class="form-select mt-2" data-description="direction"><option value="positive"${item.direction === 'positive' ? ' selected' : ''}>正向指標</option><option value="negative"${item.direction === 'negative' ? ' selected' : ''}>負向指標</option><option value="observation"${item.direction === 'observation' ? ' selected' : ''}>觀察指標</option></select></label>
-          <label class="col-12">選取理由<textarea class="form-control mt-2" data-description="selection_reason" rows="3" maxlength="3000">${escapeHtml(item.selection_reason || '')}</textarea></label>
-          <label class="col-12">備註<textarea class="form-control mt-2" data-description="notes" rows="2" maxlength="3000">${escapeHtml(item.notes || '')}</textarea></label>
-        </div>
-        ${sections}
+    const editPanel = item => `<div class="definition-card-body" data-rule-indicator="${escapeHtml(item.id)}" data-indicator-panel hidden>
+        ${['numerator', 'denominator'].map(section => renderRuleSection(item, section)).join('')}
+        <details class="definition-section definition-more"><summary>名稱、屬性、選取理由與備註</summary>
+          <div class="row g-3 mt-1">
+            <label class="col-md-8">指標名稱<input class="form-control mt-2" data-description="name" data-indicator="${escapeHtml(item.id)}" maxlength="3000" required value="${escapeHtml(item.name)}"></label>
+            <label class="col-md-4">指標屬性<select class="form-select mt-2" data-description="direction">${Object.entries(typeLabels).map(([value, label]) => `<option value="${value}"${item.direction === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+            <label class="col-12">選取理由<textarea class="form-control mt-2" data-description="selection_reason" rows="3" maxlength="3000">${escapeHtml(item.selection_reason || '')}</textarea></label>
+            <label class="col-12">備註<textarea class="form-control mt-2" data-description="notes" rows="2" maxlength="3000">${escapeHtml(item.notes || '')}</textarea></label>
+          </div>
+        </details>
         <label class="d-block mt-3 text-danger"><input type="checkbox" data-remove-indicator value="${escapeHtml(item.id)}"> 從儲存後的版本移除此指標</label>
       </div>`;
-    }).join('') : '';
-    const actionHeader = editing ? '<th rowspan="2">操作</th>' : '';
-    const tableColumns = `<colgroup>
-      <col class="definition-list-col-number"><col class="definition-list-col-direction"><col class="definition-list-col-name"><col class="definition-list-col-reason"><col class="definition-list-col-numerator-definition"><col class="definition-list-col-denominator-definition"><col class="definition-list-col-numerator-field"><col class="definition-list-col-denominator-field"><col class="definition-list-col-notes">${editing ? '<col class="definition-list-col-action">' : ''}
-    </colgroup>`;
-    const selectedEditor = editing ? `<section class="definition-selected-editor"><div class="definition-selected-heading"><div><h3>指標內容</h3><p class="small text-secondary">可在此調整指標說明與系統計算條件。</p></div></div>${panels}</section>` : '';
-    const listHint = editing ? '選擇一項指標，即可在下方編輯完整內容。' : '下表顯示此癌別的完整指標內容。';
-    contents.innerHTML = `<div class="definition-list-panel"><div class="definition-list-heading"><div><h3>指標清單</h3><p class="small text-secondary mb-0">${listHint}</p></div><span class="small text-secondary">共 ${items.length} 項指標</span></div><div class="definition-list-table-wrap"><table class="definition-list-table${editing ? ' is-editing' : ''}">${tableColumns}<thead><tr><th rowspan="2">編號</th><th rowspan="2">指標屬性</th><th rowspan="2">指標名稱</th><th rowspan="2">選取理由</th><th rowspan="2">分子定義</th><th rowspan="2">分母定義</th><th colspan="2">癌登資料選用欄位</th><th rowspan="2">備註</th>${actionHeader}</tr><tr><th>分子</th><th>分母</th></tr></thead><tbody>${list}</tbody></table></div></div>${selectedEditor}`;
+    const viewBody = item => `<div class="definition-card-body">
+        <div class="definition-card-columns">${['numerator', 'denominator'].map(section => {
+          const label = section === 'denominator' ? '分母' : '分子';
+          const text = plain(item[`${section}_definition`]);
+          return `<section><h4>${label}</h4>${text ? `<p class="definition-list-text">${escapeHtml(text)}</p>` : ''}<div class="simple-rule" data-view-rule="${section}" data-view-indicator="${escapeHtml(item.id)}"></div></section>`;
+        }).join('')}</div>
+        ${[['選取理由', item.selection_reason], ['備註', item.notes]].filter(([, value]) => value).map(([label, value]) => `<p class="definition-list-text mt-3 mb-0"><strong>${label}：</strong>${escapeHtml(value)}</p>`).join('')}
+      </div>`;
+    const cards = items.map(item => `<article class="definition-card" data-indicator-list-row="${escapeHtml(item.id)}">
+        <div class="definition-card-head"><div class="definition-card-title">
+          <div class="definition-card-meta"><strong>指標 ${escapeHtml(String(item.id))}</strong><span>${escapeHtml(typeLabels[item.direction] || item.direction || '')}</span><span class="definition-card-tag" data-changed-tag hidden></span></div>
+          <div class="definition-list-name">${escapeHtml(item.name)}</div></div>
+          ${editing ? `<button type="button" class="btn btn-outline-dark btn-sm" data-nav-indicator="${escapeHtml(item.id)}"></button>` : ''}
+        </div>${editing ? editPanel(item) : viewBody(item)}
+      </article>`).join('');
+    const listHint = editing ? '按「編輯」打開要修改的指標。' : canManage ? '這裡只能看。要修改時，請先按最上面的建立新版本或編輯版本。' : '此癌別的完整指標內容。';
+    contents.innerHTML = `<div class="definition-list-heading"><div><h3>指標清單</h3><p class="small text-secondary mb-0">${listHint}</p></div><span class="small text-secondary">共 ${items.length} 項指標</span></div><div class="definition-card-list">${cards}</div>`;
+    contents.querySelectorAll('[data-view-rule]').forEach(host => window.renderSimpleRule(host, currentData.rule_trees?.[host.dataset.viewIndicator]?.[host.dataset.viewRule], currentData.field_labels, { readOnly: true }));
+    contents.querySelectorAll('[data-rule-indicator]').forEach(renderSimpleRules);
     if (editing) {
+      setOpenIndicator(openIndicator);
       contents.insertAdjacentHTML('beforeend', '<div class="definition-section mt-4"><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h4 class="mb-1">新增指標</h4><button type="button" class="btn btn-outline-primary btn-sm" data-add-new-indicator><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>新增指標</button></div><div data-new-indicator-list></div></div>');
       renderNewIndicatorEditor(drafts[currentData.cancer_key]?.values.newIndicators || []);
     }
@@ -491,10 +547,12 @@
     await loadDetails();
   };
   cancerSelect.addEventListener('change', () => {
+    if (currentData && blockPending()) { cancerSelect.value = currentData.cancer_key; return; }
     captureDraft();
+    openIndicator = null;
     void loadDetails();
   });
-  versionSelect.addEventListener('change', () => { void loadDetails(); });
+  versionSelect.addEventListener('change', () => { openIndicator = null; void loadDetails(); });
   yearInput?.addEventListener('input', () => { validateDefinitionYear(); });
   renameButton.addEventListener('click', async () => {
     if (busy || editing || !currentData || versionSelect.value === 'default') return;
@@ -538,7 +596,7 @@
   });
   startButton?.addEventListener('click', () => {
     if (!canManage || !currentData || busy) return;
-    editing = true; revising = false; drafts = {}; originals = {}; originalVersionDescription = ''; nameInput.value = ''; descriptionInput.value = ''; reasonInput.value = ''; validateDefinitionYear(); render(); originals[currentData.cancer_key] = readDraft(); updateDraftStatus(); nameInput.focus();
+    openIndicator = null; editing = true; revising = false; drafts = {}; originals = {}; originalVersionDescription = ''; nameInput.value = ''; descriptionInput.value = ''; reasonInput.value = ''; validateDefinitionYear(); render(); originals[currentData.cancer_key] = readDraft(); updateDraftStatus(); nameInput.focus();
     showStatus(versionSelect.value === 'default'
       ? '正在以系統基準建立新版本，可切換癌別，完成後一次儲存。'
       : '正在沿用目前版本建立新版本。可切換癌別，完成後一次儲存。');
@@ -547,7 +605,7 @@
     if (!canManage || !currentData || busy) return;
     if (versionSelect.value === 'default') return;
     if (!['DRAFT', 'PENDING', 'INACTIVE'].includes(currentData.version.status)) {
-      editing = true; revising = false; drafts = {}; originals = {};
+      openIndicator = null; editing = true; revising = false; drafts = {}; originals = {};
       nameInput.value = currentData.version?.definition_year || '';
       validateDefinitionYear();
       descriptionInput.value = currentData.version?.description || '';
@@ -556,12 +614,11 @@
       render();
       originals[currentData.cancer_key] = readDraft();
       updateDraftStatus();
-      contents.querySelector('details')?.setAttribute('open', '');
-      contents.querySelector('input, textarea, select')?.focus();
+      contents.scrollIntoView({ block: 'start' });
       showStatus('正在以目前版本為來源建立新版；修改送審後不會覆寫原版本。');
       return;
     }
-    editing = true; revising = true; drafts = {}; originals = {}; sourceFingerprint = currentData.version.fingerprint;
+    openIndicator = null; editing = true; revising = true; drafts = {}; originals = {}; sourceFingerprint = currentData.version.fingerprint;
     nameInput.value = currentData.version?.definition_year || '';
     validateDefinitionYear();
     descriptionInput.value = currentData.version?.description || '';
@@ -570,8 +627,7 @@
     render();
     originals[currentData.cancer_key] = readDraft();
     updateDraftStatus();
-    contents.querySelector('details')?.setAttribute('open', '');
-    contents.querySelector('input, textarea, select')?.focus();
+    contents.scrollIntoView({ block: 'start' });
     showStatus(currentData.version.status === 'INACTIVE' ? '正在編輯已停用版本；儲存後會送交管理員審核。' : '正在編輯待審或退回修改版本。可切換癌別，完成後一次儲存至目前版本。');
   });
   cancelButton?.addEventListener('click', async () => {
@@ -579,38 +635,38 @@
     const hasUnsavedMetadata = revising
       ? descriptionInput.value.trim() !== originalVersionDescription || reasonInput.value.trim()
       : nameInput.value.trim() || descriptionInput.value.trim() || reasonInput.value.trim();
-    if (Object.keys(drafts).some(isChanged) || hasUnsavedMetadata) {
+    if (Object.keys(drafts).some(isChanged) || hasUnsavedMetadata || findPending()) {
       const result = await window.utils.confirm('捨棄後會放棄所有尚未儲存的癌別與版本說明修改。確定捨棄？', '捨棄變更');
       if (!result.isConfirmed) return;
     }
     editing = false; revising = false; drafts = {}; originals = {}; originalVersionDescription = ''; render(); showStatus('已取消編輯，顯示原本選取的版本。');
   });
   saveButton?.addEventListener('click', async () => {
-    if (!canManage || !editing || busy) return;
+    if (!canManage || !editing || busy || blockPending()) return;
     const name = nameInput.value.trim();
     const description = descriptionInput.value.trim();
     const reason = reasonInput.value.trim();
     if (!revising && !validateDefinitionYear({ showEmpty: true })) {
-      nameInput.focus({ preventScroll: true });
+      void warn(yearInput.validationMessage, yearInput);
       return;
     }
-    if (revising && !reason) { showStatus('請填寫本次修改原因，以保留版本歷程。', true); reasonInput.reportValidity(); reasonInput.focus(); return; }
+    if (revising && !reason) { void warn('請填寫本次修改原因，以保留版本歷程。', reasonInput); return; }
     captureDraft();
     let keys = Object.keys(drafts).filter(isChanged);
     const metadataChanged = revising && description !== originalVersionDescription;
     if (revising && currentData.included === false && !keys.includes(currentData.cancer_key)) keys.push(currentData.cancer_key);
-    if (revising && !keys.length && !metadataChanged) { showStatus('尚未修改任何指標或版本說明，無需更新版本。'); return; }
+    if (revising && !keys.length && !metadataChanged) { void warn('尚未修改任何指標或版本說明，無需更新版本。'); return; }
     if (!keys.length) keys = [currentData.cancer_key];
     const cancerEdits = {};
     for (const key of keys) {
       const { data, values } = drafts[key];
       const label = [...cancerSelect.options].find(option => option.value === key)?.textContent || key;
       if (values.removed.length >= data.descriptions.length) {
-        showStatus(`${label}至少須保留一項指標，請切換至該癌別檢查。`, true); return;
+        void warn(`${label}至少須保留一項指標，請切換至該癌別檢查。`); return;
       }
       const validNumber = value => value !== '' && Number.isInteger(Number(value)) && Math.abs(Number(value)) <= 1000000;
       if (values.conditions.some((value, index) => !values.removed.includes(data.conditions[index].indicator) && (!validNumber(value.first) || (value.op === 'between' && (!validNumber(value.second) || Number(value.first) > Number(value.second)))))) {
-        showStatus(`${label}的數值條件不完整或區間有誤，請切換至該癌別檢查。`, true); return;
+        void warn(`${label}的數值條件不完整或區間有誤，請切換至該癌別檢查。`); return;
       }
       if (values.descriptions.some(value => !values.removed.includes(value.id) && (
         !value.name.trim() || !value.numerator_definition.trim() || !value.denominator_definition.trim()
@@ -618,7 +674,7 @@
         || value.name.length > 3000 || value.selection_reason.length > 3000 || value.notes.length > 3000
         || value.numerator_definition.length > 3000 || value.denominator_definition.length > 3000
       ))) {
-        showStatus(`${label}的指標名稱、屬性或分子、分母說明未填寫，請切換至該癌別檢查。`, true); return;
+        void warn(`${label}的指標名稱、屬性或分子、分母說明未填寫，請切換至該癌別檢查。`); return;
       }
       const changes = [];
       const descriptions = values.descriptions.map(item => ({
@@ -630,11 +686,11 @@
         denominator_definition: item.denominator_definition.trim(),
         numerator_definition: item.numerator_definition.trim(),
       })).filter(item => !values.removed.includes(item.id));
-      if (values.newIndicators.length > 30) { showStatus(`${label}：一次最多新增 30 個指標。`, true); return; }
+      if (values.newIndicators.length > 30) { void warn(`${label}：一次最多新增 30 個指標。`); return; }
       for (const [newIndex, item] of values.newIndicators.entries()) {
         if (!item.name.trim() || !item.numerator_definition.trim() || !item.denominator_definition.trim()
           || item.selection_reason.length > 3000 || item.notes.length > 3000) {
-          showStatus(`${label}：新增指標 ${newIndex + 1} 請填寫名稱、分子定義與分母定義。`, true); return;
+          void warn(`${label}：新增指標 ${newIndex + 1} 請填寫名稱、分子定義與分母定義。`); return;
         }
         for (const section of ['numerator', 'denominator']) {
           if (!Array.isArray(item[section])) continue;
@@ -643,7 +699,7 @@
             if (condition.op === 'between') return !validNumber(condition.min) || !validNumber(condition.max) || Number(condition.min) > Number(condition.max);
             return !validNumber(condition.value);
           })) {
-            showStatus(`${label}：新增指標 ${newIndex + 1} 的${section === 'numerator' ? '分子' : '分母'}條件尚未填完整或數值範圍錯誤。`, true); return;
+            void warn(`${label}：新增指標 ${newIndex + 1} 的${section === 'numerator' ? '分子' : '分母'}條件尚未填完整或數值範圍錯誤。`); return;
           }
         }
       }
@@ -669,6 +725,7 @@
         confirmButtonColor: '#262a31',
         width: '720px',
         focusCancel: true,
+        scrollbarPadding: false,
       });
       if (!confirmation.isConfirmed) { busy = false; updateControls(); return; }
     } catch (error) {
@@ -685,7 +742,7 @@
       if (currentData) showStatus(isRevision
         ? `已更新版本「${result.name}」。${result.status === 'DRAFT' ? '請送交審核後由管理員核准。' : '待管理員核准後，才可在監測指標分析中選用。'}`
         : '新待審版本已建立。待管理員核准後，才可在監測指標分析中選用。');
-    } catch (error) { showStatus(error.message, true); }
+    } catch (error) { void warn(error.message, null, '沒有儲存成功'); }
     finally { busy = false; updateControls(); }
   });
   historyButton?.addEventListener('click', async () => {
@@ -747,8 +804,7 @@
     const navItem = event.target.closest('[data-nav-indicator]');
     if (navItem) {
       const id = navItem.dataset.navIndicator;
-      contents.querySelectorAll('[data-indicator-list-row]').forEach(row => row.classList.toggle('active', row.dataset.indicatorListRow === id));
-      contents.querySelectorAll('[data-indicator-panel]').forEach(panel => { panel.hidden = panel.dataset.ruleIndicator !== id; });
+      setOpenIndicator(openIndicator === id ? null : id, { scroll: true });
       return;
     }
     if (!editing || busy) return;
@@ -759,21 +815,23 @@
       const input = card.querySelector(`[data-rule-tree="${section}"]`);
       const host = card.querySelector(`[data-rule-editor-host="${section}"]`);
       if (host.children.length) return;
-      existingTree.disabled = true;
+      const simple = card.querySelector(`[data-simple-rule="${section}"]`);
+      const close = () => { existingTree.hidden = false; simple.hidden = false; renderSimpleRules(card); };
+      if (card.querySelector('.rule-editor-inline') || simple.querySelector('.is-invalid')) { blockPending(); return; }
+      existingTree.hidden = true; simple.hidden = true;
       window.openInlineRuleEditor(host, JSON.parse(input.value), currentData.field_labels, {
         onApply: tree => {
           input.value = JSON.stringify(tree);
-          const summary = card.querySelector(`[data-rule-summary="${section}"]`);
-          if (summary) summary.textContent = window.describeIndicatorRule(tree, currentData.field_labels);
-          existingTree.disabled = false;
+          close();
           captureDraft();
         },
-        onCancel: () => { existingTree.disabled = false; },
+        onCancel: close,
       });
       return;
     }
     const newTree = event.target.closest('[data-edit-new-tree]');
     if (newTree) {
+      if (blockPending()) return;
       captureDraft();
       const key = currentData.cancer_key, index = Number(newTree.dataset.indicatorIndex), section = newTree.dataset.section;
       const item = drafts[key].values.newIndicators[index];
@@ -786,7 +844,7 @@
       return;
     }
     const button = event.target.closest('[data-add-new-indicator], [data-remove-new-indicator], [data-add-new-condition], [data-remove-new-condition]');
-    if (!button) return;
+    if (!button || blockPending()) return;
     captureDraft();
     const key = currentData.cancer_key;
     const items = drafts[key].values.newIndicators;
@@ -833,7 +891,7 @@
     const hasUnsavedMetadata = revising
       ? descriptionInput.value.trim() !== originalVersionDescription || reasonInput.value.trim()
       : nameInput.value.trim() || descriptionInput.value.trim() || reasonInput.value.trim();
-    if (editing && (Object.keys(drafts).some(isChanged) || hasUnsavedMetadata)) { event.preventDefault(); event.returnValue = ''; }
+    if (editing && (Object.keys(drafts).some(isChanged) || hasUnsavedMetadata || findPending())) { event.preventDefault(); event.returnValue = ''; }
   });
   const params = new URLSearchParams(window.location.search);
   const initialCancer = params.get('cancer') || 'Oral_Cavity';

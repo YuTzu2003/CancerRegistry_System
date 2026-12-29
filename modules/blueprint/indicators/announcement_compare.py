@@ -19,7 +19,7 @@ from modules.blueprint.indicators.catalog import CANCER_SPECS, get_cancer_label
 
 RULE, JUDGE, MATCH, TEXT = 'rule', 'judge', 'match', 'text'
 STATUS_LABELS = {
-    RULE: '可能要改規則', JUDGE: '需要人判斷', MATCH: '系統已符合', TEXT: '只改文字',
+    RULE: '可能要改規則', JUDGE: '需要使用者判斷', MATCH: '系統已符合', TEXT: '只改文字',
 }
 _SEVERITY = {RULE: 3, JUDGE: 2, MATCH: 1, TEXT: 0}
 
@@ -28,6 +28,10 @@ MEANING_FIELDS = ('name', 'numerator_include', 'numerator_exclude',
                   'denominator_include', 'denominator_exclude', 'notes')
 # 這些欄位不會影響分子、分母的計算。
 DESCRIPTION_FIELDS = ('aspect', 'quality', 'evidence', 'revision', 'reason', 'purpose', 'source', 'references')
+# 系統沒有存、也用不到的欄位；畫面上只提一行，不展開內容。
+OTHER_FIELDS = ('aspect', 'quality', 'evidence', 'revision', 'purpose', 'source', 'references')
+# 決定數字怎麼算的欄位，畫面上排在最前面。
+RULE_FIELDS = (*CALCULATION_FIELDS, 'direction')
 DIRECTIONS = {'正向指標': 'positive', '負向指標': 'negative', '觀察指標': 'observation'}
 SELF_REPORTED = '醫院自行申報'
 _NAME_SAME, _NAME_MOVED = 0.6, 0.75

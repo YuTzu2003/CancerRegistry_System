@@ -18,7 +18,7 @@ from modules.blueprint.indicators.announcement_parser import AnnouncementError, 
 BASE_DIR = Path(__file__).resolve().parents[3] / 'tasks' / 'data' / 'indicator_announcements'
 MAX_FILE_BYTES = 30 * 1024 * 1024
 # 讀取或比對的方式改變時加 1，舊的讀取結果就會重新產生。
-PARSER_VERSION = 1
+PARSER_VERSION = 3
 
 
 def _write_json(path, data):
@@ -78,6 +78,13 @@ def _record(file_id, name, path):
             'uploaded_at': datetime.now().strftime('%Y/%m/%d %H:%M'), 'content': parse_announcement(path)}
 
 
+def announcement_path(file_id):
+    path = BASE_DIR / 'files' / f'{_checked_id(file_id, 64)}.pdf'
+    if not path.is_file():
+        raise AnnouncementError('找不到公告的 PDF 檔案，請重新上傳。')
+    return path
+
+
 def load_announcement(file_id):
     file_id = _checked_id(file_id, 64)
     path = BASE_DIR / 'files' / f'{file_id}.json'
@@ -109,8 +116,19 @@ def save_result(old, new, version, result, user_name):
     record = {'id': result_id, 'created_at': datetime.now().strftime('%Y/%m/%d %H:%M'), 'created_by': user_name,
               'old': announcement_info(old), 'new': announcement_info(new),
               'version': {'id': version['id'], 'name': version['name']}, 'result': result}
+    # 重新比對時，保留先前送審的紀錄。
+    previous = _read_json(BASE_DIR / 'results' / f'{result_id}.json') or {}
+    if previous.get('submission'):
+        record['submission'] = previous['submission']
     _write_json(BASE_DIR / 'results' / f'{result_id}.json', record)
     return record
+
+
+def save_submission(result_id, submission):
+    """記下這份比對已經做成哪個版本。"""
+    record = load_result(result_id)
+    record['submission'] = submission
+    _write_json(BASE_DIR / 'results' / f'{result_id}.json', record)
 
 
 def load_result(result_id):

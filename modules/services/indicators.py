@@ -20,7 +20,7 @@ from modules.blueprint.dashboard.input_format import (
 )
 from modules.blueprint.clean.pipeline import get_formats_logic
 from modules.blueprint.dashboard.llm_tasks import create_llm_task, find_reusable_llm_task, get_llm_task_payload
-from modules.blueprint.indicators.analysis import run_indicators_analysis
+from modules.blueprint.indicators.analysis import has_corpus_periods, run_indicators_analysis
 from modules.blueprint.indicators.catalog import CANCER_SPECS, get_cancer_label, get_indicator_rules
 from modules.blueprint.indicators.excel_export import create_indicators_download
 from modules.blueprint.indicators.export_report import generate_indicator_export_files
@@ -102,6 +102,43 @@ def _annual_definition_name(year, existing_names):
     return f'{base}（修訂 {number}）'
 
 
+def _announcement_definition_name(year, period, existing_names):
+    """從公告建立的版本標上公告月份，同一年有好幾版時才分得出來。"""
+    # 適用年度和公告年度不同時，月份要連同公告年度一起寫，避免誤會。
+    month = f'{period[1]} 月修訂' if year == period[0] else f'{period[0]} 年 {period[1]} 月修訂'
+    base = f'{year} 年度指標定義' if year is not None else '指標定義'
+    name, number = f'{base}（{month}）', 2
+    while name in existing_names:
+        name = f'{base}（{month}，第 {number} 版）'
+        number += 1
+    return name
+
+
+def _insert_definition_version(cursor, definition, *, name, definition_year, description, action, reason):
+    """新增一個待審核的版本並寫入歷史，回傳版本編號。"""
+    rules_json = json.dumps(definition, ensure_ascii=False)
+    cursor.execute(
+        'INSERT INTO dbo.IndicatorDefinitionVersion '
+        '(version_name, definition_year, version_description, status, rules_json, created_by) OUTPUT INSERTED.version_id '
+        'VALUES (?, ?, ?, N\'PENDING\', ?, ?)',
+        (name, definition_year, description, rules_json, str(session.get('id') or session.get('userid') or '')),
+    )
+    version_id = cursor.fetchone()[0]
+    _record_definition_history(
+        cursor, version_id=version_id, action=action, status_after='PENDING', rules_after=rules_json, reason=reason,
+    )
+    return version_id
+
+
+def _revision_name(cursor, source_version, definition_year, period=None):
+    cursor.execute('SELECT version_name FROM dbo.IndicatorDefinitionVersion WITH (UPDLOCK, HOLDLOCK)')
+    existing_names = [row[0] for row in cursor.fetchall()]
+    if period:
+        return _announcement_definition_name(definition_year, period, existing_names)
+    return (_annual_definition_name(definition_year, existing_names)
+            if definition_year is not None else next_revision_name(source_version, existing_names))
+
+
 def _record_definition_history(cursor, *, version_id, action, status_before=None,
                                status_after=None, rules_before=None, rules_after=None,
                                reason=''):
@@ -127,7 +164,7 @@ def _selected_rule_versions(payload, cancers):
     _require_complete_definition(definition)
     missing = [get_cancer_label(key) for key in dict.fromkeys(cancers) if key not in definition]
     if missing:
-        raise ValueError('所選指標定義版本未收錄：' + '、'.join(missing) + '。請至資料維護補齊，或選擇其他完整版本。')
+        raise ValueError('所選指標定義版本未收錄：' + '、'.join(missing) + '。請至「指標定義維護」補齊，或選擇其他完整版本。')
     _apply_user_threshold_overrides(definition, version, cancers)
     return ({key: definition[key] for key in dict.fromkeys(cancers)},
             {key: version for key in dict.fromkeys(cancers)})
@@ -186,7 +223,7 @@ def _snapshot_definition_texts(definition):
 @indicators_bp.route('/api/indicators/definition-versions', methods=['GET'])
 @login_required
 def list_definition_versions():
-    include_all = request.args.get('include_all') == '1' and has_data_update_access()
+    include_all = request.args.get('include_all') == '1' and has_data_update_access('indicator')
     versions = [{'id': 'default', 'name': '115 年度指標定義(系統基準)', 'description': '系統內建的 115 年度指標規則。',
                  'status': 'PUBLISHED', 'cancers': list(CANCER_SPECS)}]
     conn = get_conn()
@@ -405,26 +442,15 @@ def create_definition_version(version_id=None):
                 rules_before=current[0], rules_after=new_rules_json, reason=reason,
             )
         elif revising:
-            cursor.execute('SELECT version_name FROM dbo.IndicatorDefinitionVersion WITH (UPDLOCK, HOLDLOCK)')
-            existing_names = [row[0] for row in cursor.fetchall()]
-            name = (_annual_definition_name(definition_year, existing_names)
-                    if definition_year is not None else next_revision_name(source_version, existing_names))
+            name = _revision_name(cursor, source_version, definition_year)
         else:
             cursor.execute('SELECT 1 FROM dbo.IndicatorDefinitionVersion WHERE version_name = ?', (name,))
             if cursor.fetchone():
                 return jsonify({'ok': False, 'error': '整套版本名稱已存在，請使用其他名稱或更新為修訂版。'}), 400
         if not updating:
-            new_rules_json = json.dumps(definition, ensure_ascii=False)
-            cursor.execute(
-                'INSERT INTO dbo.IndicatorDefinitionVersion '
-                '(version_name, definition_year, version_description, status, rules_json, created_by) OUTPUT INSERTED.version_id '
-                'VALUES (?, ?, ?, N\'PENDING\', ?, ?)',
-                (name, definition_year, description, new_rules_json, str(session.get('id') or session.get('userid') or '')),
-            )
-            new_id = cursor.fetchone()[0]
-            _record_definition_history(
-                cursor, version_id=new_id, action='REVISED' if revising else 'CREATED',
-                status_after='PENDING', rules_after=new_rules_json,
+            new_id = _insert_definition_version(
+                cursor, definition, name=name, definition_year=definition_year, description=description,
+                action='REVISED' if revising else 'CREATED',
                 reason=reason or ('以既有版本建立並送出審核' if revising else '建立版本並送出審核'),
             )
         conn.commit()
@@ -1216,7 +1242,7 @@ def preview_indicators():
         rules_by_cancer, versions = _selected_rule_versions(payload, cancers)
         result = run_indicators_analysis(
             dataframe, cancers, year_start, year_end, rules_by_cancer=rules_by_cancer,
-            system_corpus_periods=versions.get('Corpus_Uteri', {}).get('id') == 'default',
+            system_corpus_periods=has_corpus_periods(rules_by_cancer),
         )
         for report in result.get('reports', []):
             report['rule_version'] = versions.get(report['cancer_key'])

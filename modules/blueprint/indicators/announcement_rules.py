@@ -32,6 +32,8 @@ _REVISION_NOTE = re.compile(
     r'[(]?\d{2,4}\s*年度?[^()\d,;。]{0,10}(?:修訂|修改|修正|新增|更新|修)(?:文字)?[)]?')
 # 日期欄位的「不明、未做」代碼；系統的日期運算一律視為無效日期。
 INVALID_DATES = frozenset({'0', '88888888', '99999999'})
+# 期別欄位的「不明、不適用」代碼；規則用來判斷要不要改看另一個期別欄位，不是期別條件。
+UNUSABLE_STAGES = frozenset({'0000', '8888', '9999'})
 _CONNECTIVES = '且及或並和'
 
 
@@ -316,6 +318,8 @@ def _walk_rule(node, period, found, target):
     code = fields[0] if fields else ''
     if operation == 'date_year_between':
         return
+    if operation == 'text_in' and code in STAGE_FIELDS and set(node['values']) <= UNUSABLE_STAGES:
+        return
     if operation in ('equals', 'text_equals'):
         condition.include = {_value(code, node['value'])}
     elif operation in _LIST_OPERATIONS or operation == 'preferred_stage_in':
@@ -391,7 +395,7 @@ def describe_values(values):
                      f'{numbers[0]}、{numbers[1]}' if end == 1 else f'{numbers[0]}~{numbers[end]}')
         numbers = numbers[end + 1:]
     for value in sorted(value for value in values if not value.isdigit()):
-        if re.fullmatch(r'C\d{3}', value):
+        if re.fullmatch(r'C\d{3}\*?', value):
             value = f'{value[:3]}.{value[3]}'
         # 公告的次分期用小寫，例如 IIIC1i。
         value = re.sub(r'(?<=\d[A-C]\d)I+$', lambda match: match.group().lower(), value)
