@@ -13,6 +13,20 @@
   .announce-steps li[aria-current="step"] b { border-color:var(--blue-600, #2563eb); background:var(--blue-600, #2563eb); color:#fff; }
   .announce-steps li.is-done b { border-color:#166534; background:#166534; color:#fff; }
   .announce-fold > summary { cursor:pointer; list-style-position:inside; }
+  .announce-notes-fold { margin-top:20px; }
+  .announce-result-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:12px; }
+  .announce-submit-spacer:not([hidden]) { height:84px; }
+  .announce-submit-bar[hidden], .announce-submit-spacer[hidden] { display:none !important; }
+  .announce-submit-bar:not([hidden]) { position:fixed; z-index:30; right:0; bottom:0; left:0; display:flex; justify-content:center; padding:4px 16px; border-top:1px solid var(--border); background:var(--surface); box-shadow:0 -4px 14px rgba(0,0,0,.12); }
+  .announce-submit-bar-inner { display:flex; width:min(100%, 1320px); align-items:center; gap:10px; margin:0 auto; }
+  .announce-submit-fields { display:flex; flex:1 1 auto; align-items:center; gap:12px; min-width:0; }
+  .announce-submit-fields label { display:flex; flex:0 0 auto; align-items:center; gap:5px; margin:0; white-space:nowrap; font-size:.75rem; }
+  .announce-submit-fields label:first-child { width:145px; }
+  .announce-submit-fields label:last-child { flex:1 1 180px; min-width:180px; }
+  .announce-submit-fields .form-control { min-width:0; height:28px; margin:0; padding:2px 6px; font-size:.8rem; }
+  .announce-submit-fields label:first-child .form-control { width:78px; }
+  .announce-submit-progress { display:flex; flex:0 0 auto; flex-wrap:wrap; gap:4px 10px; min-width:0; font-size:.75rem; }
+  .announce-submit-incomplete { color:#b45309; }
   .announce-fold > summary h2 { display:inline; }
   .announce-fold > summary::after { content:"點開查看"; color:var(--text-secondary, #64748b); }
   .announce-fold[open] > summary::after { content:"收起"; }
@@ -23,13 +37,20 @@
   .announce-input .form-label { font-weight:600; }
   .announce-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:16px; }
   .announce-meta { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px 24px; margin-bottom:16px; }
-  .announce-meta p { margin:0 0 4px; overflow-wrap:anywhere; }
+  .announce-revisions { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; flex:1 1 480px; min-width:0; }
+  .announce-revision { padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--gray-50); min-width:0; overflow-wrap:anywhere; }
+  .announce-revision.is-new { background:#eff6ff; border-color:#93c5fd; }
+  .announce-revision strong { display:block; }
+  .announce-revision p { margin:0; }
+  .announce-revision-label { color:var(--text-secondary, #64748b); font-size:.85rem; font-weight:700; margin-bottom:4px !important; }
+  .announce-meta-summary { flex:1 1 100%; }
+  .announce-meta-summary p { margin:0 0 4px; overflow-wrap:anywhere; }
   .announce-filters { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
   .announce-filter { border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); padding:8px 14px; }
   .announce-filter strong { font-size:1.15rem; margin-left:6px; }
   .announce-filter[aria-pressed="true"] { border-color:var(--text); box-shadow:0 0 0 1px var(--text); }
   .announce-cancer { margin-top:20px; }
-  .announce-cancer > h3 { font-size:1rem; font-weight:700; margin:0 0 8px; }
+  .announce-cancer > h3 { font-size:1.25rem; font-weight:700; margin:0 0 8px; }
   .announce-item { border:1px solid var(--border); border-radius:8px; margin-top:8px; background:var(--surface); }
   .announce-item > summary { cursor:pointer; padding:12px 16px; overflow-wrap:anywhere; }
   .announce-item[open] > summary { border-bottom:1px solid var(--border); }
@@ -40,7 +61,9 @@
   .announce-source { margin-top:14px; }
   .announce-source > summary { cursor:pointer; }
   .announce-field h4 { font-size:.95rem; font-weight:700; margin:0 0 8px; }
-  .announce-findings { margin:0 0 10px; padding-left:20px; }
+  .announce-findings { margin:0 0 10px; padding-left:28px; }
+  .announce-findings li + li { margin-top:2px; }
+  .announce-section-dot { display:inline-block; margin-right:.35rem; }
   .announce-texts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
   .announce-text { padding:10px 12px; border:1px solid var(--border); border-radius:6px; background:var(--gray-50); white-space:pre-wrap; overflow-wrap:anywhere; font-size:.9rem; line-height:1.7; }
   .announce-text b { display:block; font-size:.8rem; color:var(--text-secondary, #64748b); }
@@ -55,12 +78,22 @@
   .announce-list li { margin-top:6px; overflow-wrap:anywhere; }
   .announce-history { width:100%; }
   .announce-history td, .announce-history th { padding:8px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
-  [data-theme="dark"] .announce-input, [data-theme="dark"] .announce-text { background:var(--surface); }
+  [data-theme="dark"] .announce-input, [data-theme="dark"] .announce-text, [data-theme="dark"] .announce-revision { background:var(--surface); }
+  [data-theme="dark"] .announce-revision.is-new { background:#202020; border-color:#60a5fa; }
   [data-theme="dark"] .announce-text mark { background:#7f1d1d; }
   [data-theme="dark"] .announce-text.is-new mark { background:#14532d; }
-  .announce-draft-item, .announce-draft-note { padding:16px; margin-top:12px; }
-  .announce-draft-item h3 { font-size:1rem; font-weight:700; margin:0 0 12px; }
-  .announce-draft-item h3 span { display:block; font-weight:400; margin-top:4px; }
+  .announce-draft-item { padding:16px; margin-top:12px; }
+  .announce-notes-intro { display:flex; align-items:flex-start; gap:10px; padding:12px 14px; border:1px solid var(--border); border-left:3px solid var(--blue-600, #2563eb); border-radius:6px; background:var(--gray-50); }
+  .announce-notes-intro p { margin:0; color:var(--text-secondary, #64748b); }
+  .announce-notes-intro i { margin-top:3px; }
+  [data-theme="dark"] .announce-notes-intro { background:var(--surface); }
+  .announce-draft-item { border-width:1px; border-color:#94a3b8; }
+  [data-theme="dark"] .announce-draft-item { border-color:#525252; }
+  .announce-draft-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 16px; border-radius:7px 7px 0 0; background:#111; box-shadow:0 2px 4px -4px rgba(0,0,0,.35); margin:-16px -16px 18px; }
+  .announce-draft-item h3 { flex:1; color:#fff; font-size:1.25rem; font-weight:700; margin:0; }
+  .announce-draft-item h3 span { display:block; color:#d1d5db; font-size:1rem; font-weight:600; margin-top:4px; }
+  .announce-draft-status { flex:0 0 auto; border-radius:4px; padding:4px 10px; font-size:.8rem; font-weight:700; }
+  .announce-draft-summary { max-width:70%; text-align:right; font-size:.85rem; }
   .announce-choice { display:inline-flex; align-items:baseline; gap:6px; margin-right:12px; }
   .announce-options { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-top:16px; }
   .announce-option { display:flex; gap:10px; padding:12px 14px; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
@@ -69,9 +102,12 @@
   .announce-option input { flex:0 0 auto; }
   .announce-option small { display:block; margin-top:2px; font-size:.9rem; color:var(--text-secondary, #64748b); }
   .announce-shots { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-top:12px; }
-  .announce-shots figure { margin:0; min-width:0; }
-  .announce-shots figcaption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-bottom:6px; font-weight:600; }
+  .announce-shots figure { margin:0; min-width:0; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--gray-50); }
+  .announce-shots figcaption { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin-bottom:10px; font-weight:600; }
   .announce-shots figcaption a { font-weight:400; }
+  .announce-page-link { border:1px solid #111; color:var(--text); background:transparent; }
+  .announce-page-link:hover { border-color:#111; color:var(--text); background:var(--surface); }
+  [data-theme="dark"] .announce-shots figure { background:var(--surface); }
   .announce-shots img { display:block; max-width:100%; height:auto; min-height:60px; border:1px solid var(--border); border-radius:6px; background:#fff; cursor:zoom-in; }
   .announce-shots .announce-none { padding:24px 12px; border:1px dashed var(--border); border-radius:6px; text-align:center; color:var(--text-secondary, #64748b); }
   .announce-diff { margin:4px 0 0; padding:0; list-style:none; }
@@ -81,7 +117,7 @@
   .announce-rule { white-space:normal; }
   .announce-rule ul { margin:0; padding-left:18px; }
   .announce-draft-item .announce-texts + .announce-texts { margin-top:12px; }
-  .announce-step { font-size:1rem; font-weight:700; margin:28px 0 12px; }
+  .announce-step { font-size:1.25rem; font-weight:700; margin:28px 0 12px; }
   .announce-trial { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; }
   .announce-trial label { flex:0 1 150px; }
   .announce-trial label:first-child:has(select), .announce-trial .announce-wide { flex:1 1 280px; min-width:0; }
@@ -101,7 +137,9 @@
   .rule-editor-selected-chip { padding: 3px 7px; border: 1px solid var(--border); border-radius: 999px; background: var(--gray-100, #f1f5f9); color: var(--text, #1e293b); overflow-wrap: anywhere; }
   [data-theme="dark"] .rule-editor-selected-chip { background: var(--surface); }
   @media (max-width: 991.98px) { .announce-steps { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 767.98px) { .announce-inputs, .announce-texts, .announce-options, .announce-shots { grid-template-columns:1fr; } }
+  @media (max-width: 767.98px) { .announce-inputs, .announce-revisions, .announce-texts, .announce-options, .announce-shots { grid-template-columns:1fr; } .announce-draft-summary { max-width:none; text-align:left; } }
+  @media (max-width: 1199.98px) { .announce-submit-bar-inner { flex-wrap:wrap; } .announce-submit-progress { flex:1 1 auto; } }
+  @media (max-width: 575.98px) { .announce-submit-bar:not([hidden]) { padding:8px 14px; } .announce-submit-fields { flex-basis:100%; } .announce-submit-fields label:last-child { flex-basis:150px; } }
   @media (max-width: 479.98px) { .announce-steps { grid-template-columns:1fr; } }
 </style>
 {% endblock %}
@@ -143,14 +181,24 @@
   </section>
 
   <section id="announceResult" class="card-flat" hidden>
-    <div class="section-head"><h2>比對結果</h2></div>
+    <div class="section-head"><h2>比對結果</h2><div class="announce-result-actions"><span id="announceResultTotal" class="text-secondary"></span><a id="announceDownload" class="btn btn-outline-dark" hidden><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>下載 Excel</a></div></div>
     <div class="section-body" id="announceResultBody"></div>
   </section>
 
   <section id="announceDraft" class="card-flat" hidden>
-    <div class="section-head"><h2>2. 逐項決定要不要改</h2></div>
+    <div class="section-head"><h2>2. 逐項決定要不要改</h2><span id="announceDraftSummary" class="announce-draft-summary text-secondary"></span></div>
     <div class="section-body" id="announceDraftBody"></div>
   </section>
+
+  <details id="announceNotes" class="card-flat announce-fold announce-notes-fold" hidden>
+    <summary class="section-head"><h2>參考：公告其他更動（不會存進系統）</h2></summary>
+    <div class="section-body" id="announceNotesBody"></div>
+  </details>
+
+  <details id="announceTrial" class="card-flat announce-fold announce-notes-fold" hidden>
+    <summary class="section-head"><h2>參考：試算新舊規則（可以跳過）</h2></summary>
+    <div class="section-body" id="announceTrialBody"></div>
+  </details>
 
   <details id="announceAll" class="card-flat announce-fold" hidden>
     <summary class="section-head"><h2>參考：檢查其他指標有沒有漏標</h2></summary>
@@ -166,6 +214,14 @@
     <summary class="section-head"><h2>參考：先前的比對</h2></summary>
     <div class="section-body" style="overflow-x:auto"><table class="announce-history"><thead><tr><th>比對時間</th><th>公告</th><th>對照版本</th><th>結果</th><th></th></tr></thead><tbody id="announceHistoryBody"></tbody></table></div>
   </details>
+  <div id="announceSubmitSpacer" class="announce-submit-spacer" hidden></div>
+  <div id="announceSubmitBar" class="announce-submit-bar" hidden>
+    <div class="announce-submit-bar-inner">
+      <div id="announceSubmitFields" class="announce-submit-fields"></div>
+      <div class="announce-submit-progress"><span id="draftIncompleteNote" class="announce-submit-incomplete" role="status" aria-live="polite"></span><span id="draftStatus" role="status" aria-live="polite"></span></div>
+      <button type="button" id="draftSubmit" class="btn btn-dark btn-sm" data-submit disabled>送審</button>
+    </div>
+  </div>
 </div>
 {% endblock %}
 {% block extra_scripts %}

@@ -10,6 +10,8 @@
   const statusEl = document.getElementById('announceStatus');
   const resultSection = document.getElementById('announceResult');
   const resultBody = document.getElementById('announceResultBody');
+  const resultTotal = document.getElementById('announceResultTotal');
+  const downloadButton = document.getElementById('announceDownload');
   const detailsSection = document.getElementById('announceDetails');
   const detailsBody = document.getElementById('announceDetailsBody');
   const historySection = document.getElementById('announceHistory');
@@ -88,15 +90,18 @@
     const { result } = record;
     const button = (status, text, count) => `<button type="button" class="announce-filter" data-status="${status}">${text}<strong>${count}</strong></button>`;
     const section = (heading, note, html) => `<details class="announce-item mt-3"><summary><strong>${heading}</strong></summary><div class="announce-body"><p class="text-secondary mt-3 mb-0">${note}</p>${html}</div></details>`;
+    resultTotal.textContent = `新公告共 ${result.total} 項指標`;
+    downloadButton.href = `${api}/results/${record.id}/excel`;
+    downloadButton.hidden = false;
     resultBody.innerHTML = `
       <div class="announce-meta">
-        <div>
-          <p><strong>${escapeHtml(record.old.period_text)}</strong>（${escapeHtml(record.old.filename)}）</p>
-          <p>→ <strong>${escapeHtml(record.new.period_text)}</strong>（${escapeHtml(record.new.filename)}）</p>
-          <p class="text-secondary">對照的系統版本：${escapeHtml(record.version.name)}</p>
-          <p class="text-secondary">新公告共 ${result.total} 項指標，沒有更動的 ${result.unchanged} 張表不列出。</p>
+        <div class="announce-revisions">
+          <article class="announce-revision"><p class="announce-revision-label">舊公告</p><strong>${escapeHtml(record.old.period_text)}</strong><p>${escapeHtml(record.old.filename)}</p></article>
+          <article class="announce-revision is-new"><p class="announce-revision-label">新公告</p><strong>${escapeHtml(record.new.period_text)}</strong><p>${escapeHtml(record.new.filename)}</p></article>
         </div>
-        <a class="btn btn-outline-dark" href="${api}/results/${record.id}/excel"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i>下載 Excel</a>
+        <div class="announce-meta-summary">
+          <p class="text-secondary">對照的系統版本：${escapeHtml(record.version.name)}</p>
+        </div>
       </div>
       ${result.warnings.length ? `<div class="alert alert-warning"><ul class="mb-0">${result.warnings.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul></div>` : ''}`;
     detailsBody.innerHTML = `
@@ -105,22 +110,24 @@
       </div>
       <div id="announceChanges"></div>
       ${result.system_gaps.length ? section(`公告沒有更動，但系統規則和公告不同（${result.system_gaps.length} 項）`,
-        '這些不是這次公告造成的差異，請對照公告確認系統規則是否要修正。',
-        groupHtml(result.system_gaps, listHtml(item => `${escapeHtml(title(item))}${item.texts.map(text => `<br><span class="text-secondary">${escapeHtml(text)}</span>`).join('')}`))) : ''}
+      '這些不是這次公告造成的差異，請對照公告確認系統規則是否要修正。',
+      groupHtml(result.system_gaps, listHtml(item => `${escapeHtml(title(item))}${item.texts.map(text => `<br><span class="text-secondary">${escapeHtml(text)}</span>`).join('')}`))) : ''}
       ${result.missing_in_system.length ? section(`系統沒有的指標（${result.missing_in_system.length} 項）`,
         '公告有列、但系統目前沒有設定的指標。',
         groupHtml(result.missing_in_system, listHtml(item => `${escapeHtml(title(item))}${item.self_reported ? '<span class="text-secondary">（醫院自行申報）</span>' : ''}`))) : ''}
       ${result.not_announced.length ? section(`公告沒有列出、但系統有的指標（${result.not_announced.length} 項）`,
-        '新公告裡找不到這些指標，請確認是否仍要保留。',
-        groupHtml(result.not_announced, listHtml(item => escapeHtml(`${item.number}. ${item.name}`)))) : ''}`;
+          '新公告裡找不到這些指標，請確認是否仍要保留。',
+          groupHtml(result.not_announced, listHtml(item => escapeHtml(`${item.number}. ${item.name}`)))) : ''}`;
     resultSection.hidden = false;
     detailsSection.hidden = false;
     renderChanges();
-    document.dispatchEvent(new CustomEvent('announcement:result', { detail: {
-      id: record.id,
-      // 公告新增、系統還沒有的指標，沒有現有規則可以改，要另外提醒。
-      added: result.changes.filter(item => item.kind === 'added' && !item.in_system),
-    } }));
+    document.dispatchEvent(new CustomEvent('announcement:result', {
+      detail: {
+        id: record.id,
+        // 公告新增、系統還沒有的指標，沒有現有規則可以改，要另外提醒。
+        added: result.changes.filter(item => item.kind === 'added' && !item.in_system),
+      }
+    }));
   };
 
   detailsBody.addEventListener('click', event => {

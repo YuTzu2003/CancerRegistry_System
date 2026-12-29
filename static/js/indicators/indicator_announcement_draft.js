@@ -4,6 +4,25 @@
   if (!section) return;
 
   const body = document.getElementById('announceDraftBody');
+  const draftSummary = document.getElementById('announceDraftSummary');
+  const notesSection = document.getElementById('announceNotes');
+  const notesBody = document.getElementById('announceNotesBody');
+  const trialSection = document.getElementById('announceTrial');
+  const trialBody = document.getElementById('announceTrialBody');
+  const submitBar = document.getElementById('announceSubmitBar');
+  const submitSpacer = document.getElementById('announceSubmitSpacer');
+  const syncSubmitBarPosition = () => {
+    const sidebar = document.querySelector('.sidebar')?.getBoundingClientRect();
+    const footer = document.querySelector('.site-footer');
+    const left = sidebar && sidebar.right > 0 ? Math.min(window.innerWidth, sidebar.right) : 0;
+    submitBar.style.left = `${left}px`;
+    submitBar.style.bottom = `${footer?.offsetHeight || 0}px`;
+    if (!submitSpacer.hidden) submitSpacer.style.height = `${submitBar.offsetHeight + (footer?.offsetHeight || 0) + 16}px`;
+  };
+  window.addEventListener('scroll', syncSubmitBarPosition, { passive: true });
+  window.addEventListener('resize', syncSubmitBarPosition);
+  new ResizeObserver(syncSubmitBarPosition).observe(submitBar);
+  syncSubmitBarPosition();
   const api = '/api/indicators/announcements/results';
   const sides = { denominator: '分母', numerator: '分子' };
   const versionStatus = { DRAFT: '退回修改', PENDING: '待審核', PUBLISHED: '已啟用', INACTIVE: '已停用' };
@@ -55,8 +74,10 @@
   // -------------------------------------------------------------------------
   const leafText = node => {
     // 「C18.1」和「C181」是同一個代碼的兩種寫法，畫面上只寫一次。
-    const shown = Array.isArray(node.values) ? { ...node, values: node.values.filter(value =>
-      !node.values.some(other => other !== value && String(other).replace('.', '') === String(value))) } : node;
+    const shown = Array.isArray(node.values) ? {
+      ...node, values: node.values.filter(value =>
+        !node.values.some(other => other !== value && String(other).replace('.', '') === String(value)))
+    } : node;
     const text = window.describeIndicatorRule(shown, draft.field_labels).replace(/\s*\n\s*/g, ' ');
     const unusable = ['0000', '8888', '9999'];
     return node.op === 'text_in' && node.field === '3.21' && node.values.every(value => unusable.includes(value))
@@ -94,8 +115,8 @@
   // 公告截圖：預設只截有更動的地方，點圖片看整張表。
   const shotsHtml = entry => {
     const base = `${api}/${encodeURIComponent(resultId)}`;
-    const shot = (side, label, page, has) => `<figure><figcaption><span>${label}${page ? `第 ${page} 頁` : ''}</span>
-        ${has ? `<a href="${base}/pdf/${side}#page=${page}" target="_blank" rel="noopener">開啟 PDF 這一頁</a>` : ''}</figcaption>
+    const shot = (side, label, page, has) => `<figure class="announce-shot-card"><figcaption><strong>${label}${page ? `第 ${page} 頁` : ''}</strong>
+        ${has ? `<a class="btn btn-sm announce-page-link" href="${base}/pdf/${side}#page=${page}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>前往該頁查看</a>` : ''}</figcaption>
       ${has ? `<a href="${base}/images/${entry.unit}/${side}?full=1" target="_blank" rel="noopener" title="點一下看整張表"><img loading="lazy" src="${base}/images/${entry.unit}/${side}" alt="${label}第 ${page} 頁的截圖"></a>`
         : `<div class="announce-none">${label}沒有這一項</div>`}</figure>`;
     return `<div class="announce-shots">${shot('old', '舊公告', entry.old_page, entry.has_old ?? Boolean(entry.old_page))}${shot('new', '新公告', entry.page, entry.has_new ?? Boolean(entry.page))}</div>`;
@@ -110,7 +131,7 @@
   }, true);
   const tableOf = (item, source) => draft.check.tables.find(table => table.cancer_key === item.cancer_key
     && table.number === item.number && (table.has_new ? table.page : table.old_page) === source.page);
-  const listHtml = items => `<ul class="announce-findings">${items.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ul>`;
+  const listHtml = items => `<ol class="announce-findings">${items.map(text => `<li>${escapeHtml(text)}</li>`).join('')}</ol>`;
   const chosenTrees = item => {
     const decision = decisions[item.key];
     if (decision?.action === 'custom') return decision.trees || {};
@@ -129,24 +150,24 @@
     const texts = item.texts.length ? `<div class="mt-3"><label class="announce-choice"><input type="checkbox" class="form-check-input" data-texts${decision.update_texts ? ' checked' : ''}> 同時把系統的${item.texts.map(text => `「${escapeHtml(text.label)}」`).join('、')}換成新公告的文字（不影響計算）</label>
       ${item.texts.map(text => `<div class="announce-texts mt-2"><div class="announce-text"><b>目前的${escapeHtml(text.label)}</b>${escapeHtml(text.old)}</div><div class="announce-text"><b>新公告的${escapeHtml(text.label)}</b>${escapeHtml(text.new)}</div></div>`).join('')}</div>` : '';
     return `<article class="announce-item announce-draft-item" data-key="${escapeHtml(item.key)}">
-      <h3>${item.can_adopt ? '<span class="announce-status announce-status-rule d-inline">條件有改</span>' : '<span class="announce-status announce-status-judge d-inline">需要你判斷</span>'}${escapeHtml(item.cancer)} ${item.number}<span>${escapeHtml(item.name)}</span></h3>
-      ${item.edits.length ? `<p class="mb-1"><strong>建議修改</strong></p>${listHtml(item.edits)}` : ''}
+      <div class="announce-draft-head"><h3>${escapeHtml(item.cancer)} ${item.number}<span>${escapeHtml(item.name)}</span></h3><span class="announce-draft-status ${item.can_adopt ? 'bg-danger text-white' : 'bg-warning text-dark'}">${item.can_adopt ? '條件有改' : '需要你判斷'}</span></div>
+      ${item.edits.length ? `<p class="mb-1"><strong><span class="announce-section-dot text-primary" aria-hidden="true">●</span>建議修改</strong></p>${listHtml(item.edits)}` : ''}
       ${item.problems.length ? `<p class="mb-1"><strong>系統沒有擬出建議，請人工判斷</strong></p>${listHtml(item.problems)}` : ''}
-      ${cautions.length ? `<p class="mb-1"><strong>請留意</strong></p>${listHtml(cautions)}` : ''}
+      ${cautions.length ? `<p class="mb-1"><strong><span class="announce-section-dot text-warning" aria-hidden="true">●</span>請留意</strong></p>${listHtml(cautions)}` : ''}
       ${item.sources.map(source => {
-        const table = tableOf(item, source);
-        return table ? `${source.applies_to ? `<p class="mt-3 mb-0"><strong>適用於${escapeHtml(source.applies_to)}</strong></p>` : ''}${shotsHtml(table)}` : '';
-      }).join('')}
+      const table = tableOf(item, source);
+      return table ? `${source.applies_to ? `<p class="mt-3 mb-0"><strong>適用於${escapeHtml(source.applies_to)}</strong></p>` : ''}${shotsHtml(table)}` : '';
+    }).join('')}
       <p class="text-secondary small mt-2 mb-0">紅框是新舊公告不一樣的字。點圖片可以看整張表。</p>
-      ${rules}
       <details class="announce-source"><summary>公告原文：舊公告和新公告</summary>${item.sources.map(source => `
         ${source.applies_to ? `<p class="mt-3 mb-0"><strong>適用於${escapeHtml(source.applies_to)}</strong></p>` : ''}${window.announcementFieldsHtml(source.fields)}
         <p class="text-secondary small mt-3 mb-0">公告第 ${source.page} 頁</p>`).join('')}</details>
       <div class="announce-options" role="radiogroup" aria-label="${escapeHtml(`${item.cancer} ${item.number}`)}的決定">
         ${option('adopt', '採用建議', item.can_adopt ? '換成系統建議的新規則' : '這一項沒有建議可以採用', !item.can_adopt)}${option('custom', '自己改', '自己調整分子或分母的條件')}${option('skip', '不用改', '維持系統目前的規則')}
       </div>
+      ${rules}
       ${editor}
-      <label class="d-block mt-3">原因（選填，會留在版本歷史）<input type="text" class="form-control mt-1" maxlength="200" data-reason value="${escapeHtml(decision.reason || '')}"></label>
+      <label class="d-block mt-3">原因(選填)<input type="text" class="form-control mt-1" maxlength="200" data-reason value="${escapeHtml(decision.reason || '')}"></label>
       ${texts}</article>`;
   };
 
@@ -196,8 +217,12 @@
     || (decisions[item.key].action === 'custom' && !Object.keys(decisions[item.key].trees || {}).length));
   const updateProgress = () => {
     const left = pending().length;
-    document.getElementById('draftProgress').textContent = left ? `還有 ${left} 項沒有決定。` : '每一項都決定好了。';
-    document.getElementById('draftSubmit').disabled = Boolean(left) || busy;
+    const ready = Boolean(draft.items.length) && !left && !busy;
+    const incompleteNote = document.getElementById('draftIncompleteNote');
+    incompleteNote.textContent = left ? `尚有 ${left} 項未完成` : '';
+    document.getElementById('draftYear').disabled = !ready;
+    document.getElementById('draftDescription').disabled = !ready;
+    document.getElementById('draftSubmit').disabled = !ready;
     const status = draft.submission?.status;
     showStep(status === 'PUBLISHED' ? 5 : status === 'PENDING' ? 4 : left ? 2 : 3);
   };
@@ -209,10 +234,10 @@
   // 寫在指標表格以外的更動，資料庫沒有對應的欄位，只供參考，不用決定。
   const notesHtml = () => {
     const { notes, image_pages: images } = draft.check;
-    return (notes.length ? `<h3 class="announce-step">參考：公告其他更動（不會存進系統）</h3>
-      <p class="text-secondary mb-0">這些寫在指標表格以外，不用選，也會列在下載的 Excel 裡。如果內容會影響某一項指標的條件，請在那一項選「自己改」；上面沒有那一項時，到<a href="/indicators/definitions">指標定義維護</a>修改。</p>
-      ${notes.map(note => `<div class="announce-item announce-draft-note"><strong>${escapeHtml(note.title)}</strong>${shotsHtml(note)}</div>`).join('')}` : '')
-      + (images.length ? `<div class="alert alert-warning mt-3">新公告第 ${images.join('、')} 頁的圖片和舊公告不同，圖片裡的字無法比對，請開啟 PDF 自己看。</div>` : '');
+    if (!notes.length && !images.length) return '';
+    return `${notes.length ? `<div class="announce-notes-intro"><i class="bi bi-info-circle-fill text-primary" aria-hidden="true"></i><p>這些寫在指標表格以外，不用選，也會列在下載的 Excel 裡。如果內容會影響某一項指標的條件，請在那一項選「自己改」；上面沒有那一項時，到<a href="/indicators/definitions">指標定義維護</a>修改。</p></div>
+      ${notes.map(note => `<details class="announce-item"><summary>${escapeHtml(note.title)}</summary><div class="announce-body">${shotsHtml(note)}</div></details>`).join('')}` : ''}
+      ${images.length ? `<div class="alert alert-warning mt-3 mb-0"><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>新公告第 ${images.join('、')} 頁的圖片和舊公告不同，圖片裡的字無法比對，請開啟 PDF 自己看。</div>` : ''}`;
   };
 
   // 其餘的指標全部列出來，點開才載入截圖。
@@ -227,14 +252,14 @@
   ];
   const renderAll = () => {
     const decided = new Set(draft.items.flatMap(item => item.sources.map(source => tableOf(item, source)?.unit)));
-    const rest = draft.check.tables.filter(table => !decided.has(table.unit))
+    const rest = draft.check.tables.filter(table => !decided.has(table.unit) && table.state !== 'same')
       .map(table => ({ ...table, group: ['rule', 'judge'].includes(table.state) ? 'other' : table.state }));
     allBody.innerHTML = `<p class="text-secondary">上面沒有要你決定的 ${rest.length} 張表都在這裡。點開任何一項，就能對照新舊公告的截圖。</p>
       ${groups.map(([key, label, note]) => {
-        const items = rest.filter(table => table.group === key);
-        return items.length ? `<h3 class="announce-step">${label}（${items.length}）</h3><p class="text-secondary mb-0">${note}</p>
+      const items = rest.filter(table => table.group === key);
+      return items.length ? `<h3 class="announce-step">${label}（${items.length}）</h3><p class="text-secondary mb-0">${note}</p>
           ${items.map(table => `<details class="announce-item" data-unit="${table.unit}"><summary>${escapeHtml(`${table.cancer} ${table.number ?? '?'}　${table.name}`)}</summary><div class="announce-body"></div></details>`).join('')}` : '';
-      }).join('')}`;
+    }).join('')}`;
     allSection.hidden = false;
   };
   allBody.addEventListener('toggle', event => {
@@ -245,29 +270,33 @@
 
   const render = () => {
     renderAll();
+    const notes = notesHtml();
+    notesBody.innerHTML = notes;
+    notesSection.hidden = !notes;
+    trialSection.hidden = !draft.items.length;
+    trialBody.innerHTML = draft.items.length ? trialFormHtml() : '';
+    submitBar.hidden = !draft.items.length;
+    submitSpacer.hidden = !draft.items.length;
+    draftSummary.textContent = draft.items.length
+      ? `共 ${draft.items.length} 項需要處理，每項選一種做法；送審建立「${draft.version.name}」待審版，核准後套用（原版不變）。`
+      : '';
+    draftSummary.hidden = !draft.items.length;
     if (!draft.items.length) {
       showStep(2);
       if (added.length || draft.check.notes.length || draft.check.image_pages.length) {
-        body.innerHTML = `${submissionHtml(draft.submission)}${addedHtml()}<p class="mb-0">沒有需要決定的指標。</p>${notesHtml()}`;
+        body.innerHTML = `${submissionHtml(draft.submission)}${addedHtml()}<p class="mb-0">沒有需要決定的指標。</p>`;
         return;
       }
       body.innerHTML = `${submissionHtml(draft.submission)}<p class="mb-0">這次的更動不影響系統的計算規則，沒有需要決定的指標。</p>`;
       return;
     }
+    document.getElementById('announceSubmitFields').innerHTML = `<label>適用年度<input id="draftYear" type="number" class="form-control" min="1" max="9999" value="${escapeHtml(draft.definition_year ?? '')}"></label>
+      <label>版本說明（選填）<input id="draftDescription" type="text" class="form-control" maxlength="1000"></label>`;
     body.innerHTML = `<div id="draftSubmission">${submissionHtml(draft.submission)}</div>
       ${addedHtml()}
-      <p class="text-secondary">共有 ${draft.items.length} 項，每一項選一個做法。送審後會依「${escapeHtml(draft.version.name)}」另外建立一個待審核的版本，管理員核准後才會用在分析，原本的版本不會變。</p>
-      <div id="draftItems">${draft.items.map(itemHtml).join('')}</div>
-      ${notesHtml()}
-      <h3 class="announce-step">參考：試算新舊規則（可以跳過）</h3>${trialFormHtml()}
-      <h3 class="announce-step">3. 送審</h3>
-      <p class="text-secondary">按下後還不會更新分析，要等管理員到「版本紀錄」核准。</p>
-      <div class="announce-trial">
-        <label>適用年度<input id="draftYear" type="number" class="form-control" min="1" max="9999" value="${escapeHtml(draft.definition_year ?? '')}"></label>
-        <label class="announce-wide">版本說明（選填）<input id="draftDescription" type="text" class="form-control" maxlength="1000"></label>
-        <button type="button" id="draftSubmit" class="btn btn-dark" data-submit>建立待審核版本</button></div>
-      <p class="mt-2 mb-0"><span id="draftProgress"></span> <span id="draftStatus" role="status" aria-live="polite"></span></p>`;
+      <div id="draftItems">${draft.items.map(itemHtml).join('')}</div>`;
     fillYears();
+    syncSubmitBarPosition();
     updateProgress();
   };
   const redrawItem = item => {
@@ -285,7 +314,6 @@
   };
 
   body.addEventListener('change', event => {
-    if (event.target.id === 'trialSource') { fillYears(); return; }
     const item = itemOf(event.target);
     if (!item) return;
     if (event.target.type === 'radio') {
@@ -375,10 +403,17 @@
   };
   body.addEventListener('click', event => {
     const edit = event.target.closest('[data-edit]');
-    const trial = event.target.closest('[data-trial]');
     if (edit) void editSide(itemOf(edit), edit.dataset.edit);
-    else if (trial) void runTrial(trial);
-    else if (event.target.closest('[data-submit]')) void submitDraft();
+  });
+  submitBar.addEventListener('click', event => {
+    if (event.target.closest('[data-submit]')) void submitDraft();
+  });
+  trialSection.addEventListener('change', event => {
+    if (event.target.id === 'trialSource') fillYears();
+  });
+  trialSection.addEventListener('click', event => {
+    const trial = event.target.closest('[data-trial]');
+    if (trial) void runTrial(trial);
   });
 
   document.addEventListener('announcement:result', async event => {
@@ -387,10 +422,16 @@
     added = event.detail.added || [];
     section.hidden = false;
     allSection.hidden = true;
+    notesSection.hidden = true;
+    trialSection.hidden = true;
+    submitBar.hidden = true;
+    submitSpacer.hidden = true;
+    document.getElementById('draftSubmit').disabled = true;
+    document.getElementById('draftStatus').textContent = '';
     body.innerHTML = '<p class="text-secondary mb-0">正在擬出建議規則，第一次約需二十幾秒…</p>';
     try {
       const [data, stored] = await Promise.all([
-        fetchJson(`${api}/${encodeURIComponent(id)}/draft`), 
+        fetchJson(`${api}/${encodeURIComponent(id)}/draft`),
         // 讀不到資料檔時只是不能試算，不影響確認和送審。
         fetchJson('/api/indicators/sources').catch(() => ({ sources: [] }))]);
       if (id !== resultId) return;

@@ -39,14 +39,16 @@
     earliest_date_interval: '多個開始日期取最早一日後，與結束日期相差指定天數', date_year_between: '日期年度介於指定範圍',
     bed_at_least: '放射治療 BED 至少達指定門檻',
   };
-  const labels = { field: '要判斷的癌登欄位', value: '指定值', min: '最小值（含）', max: '最大值（含）', values: '可接受值清單（以逗號分隔）',
+  const labels = {
+    field: '要判斷的癌登欄位', value: '指定值', min: '最小值（含）', max: '最大值（含）', values: '可接受值清單（以逗號分隔）',
     start_field: '較早／開始日期欄位', end_field: '較晚／結束日期欄位', left_field: '第一個日期欄位', right_field: '第二個日期欄位',
     reference_field: '作為比較基準的日期', candidate_fields: '要比較的日期欄位（可複選）', start_fields: '可能的開始日期欄位（可複選）',
     min_days: '最少相差天數（含）', max_days: '最多相差天數（含）', fields: '要一起判斷的癌登欄位（可複選）',
     preferred_field: '優先使用的期別欄位', fallback_field: '優先欄位無效時改用的期別欄位', invalid_values: '優先期別視為無效的值（以逗號分隔）',
     prefix: '要移除的前綴文字', width: '補零後的總位數', pattern: '可接受的期別格式（進階）',
-    courses: 'BED 療程', alpha_beta: 'alpha/beta（未填時使用 1.8）' };
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    courses: 'BED 療程', alpha_beta: 'alpha/beta（未填時使用 1.8）'
+  };
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const isFields = key => ['candidate_fields', 'start_fields', 'fields'].includes(key);
   const isField = key => key === 'field' || key.endsWith('_field');
   const intList = op => op === 'in' || op === 'not_in';
@@ -172,8 +174,10 @@
         const odd = parts.filter(part => !before.map(String).includes(part) && !shapes.has(shapeOf(part)));
         // 沒有改到的代碼保留原本的型別，改回原樣時才不會被當成有修改。
         const kept = new Map(before.map(item => [String(item), item]));
-        return { value: parts.map(part => kept.has(part) ? kept.get(part) : intList(node.op) ? Number(part) : part),
-          warning: odd.length ? `「${odd.join('、')}」的寫法和原本的代碼（例如 ${before[0]}）不一樣，請確認沒有打錯。` : '' };
+        return {
+          value: parts.map(part => kept.has(part) ? kept.get(part) : intList(node.op) ? Number(part) : part),
+          warning: odd.length ? `「${odd.join('、')}」的寫法和原本的代碼（例如 ${before[0]}）不一樣，請確認沒有打錯。` : ''
+        };
       }
       if (!text) return { error: input.validity?.badInput ? '請填數字。' : '這裡不能空白。' };
       if (textKey(node.op, key)) return { value: text };
@@ -208,17 +212,17 @@
   };
 
   function createRuleEditorCore(initial, fieldLabels) {
-    const fields = Object.entries(fieldLabels).sort(([a], [b]) => a.localeCompare(b, undefined, {numeric:true}));
+    const fields = Object.entries(fieldLabels).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
     const firstField = fields[0]?.[0] || '';
     let tree = clone(initial);
     const fresh = op => {
-      if (op === 'all' || op === 'any') return {op, rules:[fresh('equals')]};
-      if (op === 'not') return {op, rule:fresh('equals')};
+      if (op === 'all' || op === 'any') return { op, rules: [fresh('equals')] };
+      if (op === 'not') return { op, rule: fresh('equals') };
       const initialValue = key => {
         if (isFields(key)) return [firstField];
         if (isField(key)) return firstField;
         if (listKey(key)) return [];
-        if (key === 'courses') return [{dose_field:firstField, fractions_field:firstField}];
+        if (key === 'courses') return [{ dose_field: firstField, fractions_field: firstField }];
         if (key === 'alpha_beta') return null;
         if (textKey(op, key)) return '';
         return 0;
@@ -280,7 +284,7 @@
         if (el.matches('[data-rule-op]')) {
           const old = get(path);
           set(path, ['all', 'any'].includes(old.op) && ['all', 'any'].includes(el.value)
-            ? {op:el.value, rules:old.rules} : fresh(el.value));
+            ? { op: el.value, rules: old.rules } : fresh(el.value));
           render(host); return;
         }
         if (!el.dataset.ruleKey) return;
@@ -301,7 +305,7 @@
         const bedAdd = event.target.closest('[data-bed-add]'), bedRemove = event.target.closest('[data-bed-remove]');
         if (add) { get(JSON.parse(add.dataset.path)).rules.push(fresh('equals')); render(host); }
         if (remove) { const path = JSON.parse(remove.dataset.path); get(path.slice(0, -1)).splice(path.at(-1), 1); render(host); }
-        if (bedAdd) { get(JSON.parse(bedAdd.dataset.path)).courses.push({dose_field:firstField, fractions_field:firstField}); render(host); }
+        if (bedAdd) { get(JSON.parse(bedAdd.dataset.path)).courses.push({ dose_field: firstField, fractions_field: firstField }); render(host); }
         if (bedRemove) { get(JSON.parse(bedRemove.dataset.path)).courses.splice(Number(bedRemove.dataset.courseIndex), 1); render(host); }
       };
       host.addEventListener('change', onChangeHandler);
@@ -336,9 +340,9 @@
   window.openIndicatorRuleEditor = async (initial, fieldLabels) => {
     const core = createRuleEditorCore(initial, fieldLabels);
     const result = await Swal.fire({
-      title:'編輯計算條件', html:'<div id="ruleEditor" class="rule-editor"></div>', width:'1000px',
-      showCancelButton:true, confirmButtonText:'套用條件', cancelButtonText:'取消',
-      confirmButtonColor:'#262a31',
+      title: '編輯計算條件', html: '<div id="ruleEditor" class="rule-editor"></div>', width: '1000px',
+      showCancelButton: true, confirmButtonText: '套用條件', cancelButtonText: '取消',
+      confirmButtonColor: '#262a31',
       didOpen: () => {
         const host = document.getElementById('ruleEditor');
         core.render(host);

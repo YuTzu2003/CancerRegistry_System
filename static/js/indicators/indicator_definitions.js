@@ -168,7 +168,7 @@
       second: row.querySelector('[data-second]').value,
     })),
     ruleTrees: Object.fromEntries([...contents.querySelectorAll('[data-rule-indicator]')].map(card => [card.dataset.ruleIndicator,
-      Object.fromEntries([...card.querySelectorAll('[data-rule-tree]')].map(input => [input.dataset.ruleTree, JSON.parse(input.value)]))])),
+    Object.fromEntries([...card.querySelectorAll('[data-rule-tree]')].map(input => [input.dataset.ruleTree, JSON.parse(input.value)]))])),
     descriptions: [...contents.querySelectorAll('[data-rule-indicator]')].map(card => ({
       id: Number(card.dataset.ruleIndicator),
       name: card.querySelector('[data-description="name"]').value,
@@ -188,11 +188,11 @@
       const advanced = card.querySelector(`[data-new-tree="${section}"]`);
       if (advanced?.value) return JSON.parse(advanced.value);
       return [...card.querySelectorAll(`[data-new-condition="${section}"]`)].map(row => ({
-      field: row.querySelector('[data-new-field]').value,
-      op: row.querySelector('[data-new-op]').value,
-      value: row.querySelector('[data-new-value]').value,
-      min: row.querySelector('[data-new-min]').value,
-      max: row.querySelector('[data-new-max]').value,
+        field: row.querySelector('[data-new-field]').value,
+        op: row.querySelector('[data-new-op]').value,
+        value: row.querySelector('[data-new-value]').value,
+        min: row.querySelector('[data-new-min]').value,
+        max: row.querySelector('[data-new-max]').value,
       }));
     };
     return {
@@ -334,9 +334,11 @@
       values.newIndicators.forEach((indicator, index) => {
         rows.push(item(`新增指標 ${index + 1}（${indicator.type === 'positive' ? '正向' : indicator.type === 'negative' ? '負向' : '觀察'}）`, '尚未建立', indicator.name.trim() || '未命名指標'));
         for (const section of ['numerator', 'denominator']) {
-          const tree = Array.isArray(indicator[section]) ? {op:'all', rules:indicator[section].map(condition => ({
-            op:condition.op, field:condition.field, ...(condition.op === 'between' ? {min:condition.min, max:condition.max} : {value:condition.value}),
-          }))} : indicator[section];
+          const tree = Array.isArray(indicator[section]) ? {
+            op: 'all', rules: indicator[section].map(condition => ({
+              op: condition.op, field: condition.field, ...(condition.op === 'between' ? { min: condition.min, max: condition.max } : { value: condition.value }),
+            }))
+          } : indicator[section];
           rows.push(item(`新增指標 ${index + 1}・${section === 'numerator' ? '分子' : '分母'}計算條件`, '尚未建立', window.describeIndicatorRule(tree, data.field_labels)));
         }
       });
@@ -481,10 +483,10 @@
       </div>`;
     const viewBody = item => `<div class="definition-card-body">
         <div class="definition-card-columns">${['numerator', 'denominator'].map(section => {
-          const label = section === 'denominator' ? '分母' : '分子';
-          const text = plain(item[`${section}_definition`]);
-          return `<section><h4>${label}</h4>${text ? `<p class="definition-list-text">${escapeHtml(text)}</p>` : ''}<div class="simple-rule" data-view-rule="${section}" data-view-indicator="${escapeHtml(item.id)}"></div></section>`;
-        }).join('')}</div>
+      const label = section === 'denominator' ? '分母' : '分子';
+      const text = plain(item[`${section}_definition`]);
+      return `<section><h4>${label}</h4>${text ? `<p class="definition-list-text">${escapeHtml(text)}</p>` : ''}<div class="simple-rule" data-view-rule="${section}" data-view-indicator="${escapeHtml(item.id)}"></div></section>`;
+    }).join('')}</div>
         ${[['選取理由', item.selection_reason], ['備註', item.notes]].filter(([, value]) => value).map(([label, value]) => `<p class="definition-list-text mt-3 mb-0"><strong>${label}：</strong>${escapeHtml(value)}</p>`).join('')}
       </div>`;
     const cards = items.map(item => `<article class="definition-card" data-indicator-list-row="${escapeHtml(item.id)}">
@@ -705,9 +707,13 @@
       }
       const ruleTrees = Object.fromEntries(Object.entries(values.ruleTrees || {}).filter(([number, sections]) =>
         !values.removed.includes(Number(number)) && JSON.stringify(sections) !== JSON.stringify(originals[key].ruleTrees?.[number])));
-      const newIndicators = values.newIndicators.map(item => ({...item, ...Object.fromEntries(['numerator', 'denominator'].map(section => [section,
-        Array.isArray(item[section]) ? item[section].map(condition => ({field:condition.field, op:condition.op,
-          ...(condition.op === 'between' ? {min:Number(condition.min), max:Number(condition.max)} : {value:Number(condition.value)})})) : item[section]]))}));
+      const newIndicators = values.newIndicators.map(item => ({
+        ...item, ...Object.fromEntries(['numerator', 'denominator'].map(section => [section,
+          Array.isArray(item[section]) ? item[section].map(condition => ({
+            field: condition.field, op: condition.op,
+            ...(condition.op === 'between' ? { min: Number(condition.min), max: Number(condition.max) } : { value: Number(condition.value) })
+          })) : item[section]]))
+      }));
       cancerEdits[key] = { changes, descriptions, removed_indicators: values.removed, new_indicators: newIndicators, rule_trees: ruleTrees };
     }
     const confirmText = revising
@@ -735,8 +741,10 @@
       + (isRevision ? `/${encodeURIComponent(versionSelect.value)}` : '');
     showStatus(isRevision ? '正在更新版本…' : '正在建立版本…');
     try {
-      const result = await fetchJson(endpoint, { method: isRevision ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, definition_year: isRevision ? null : name, description, reason, base_version: versionSelect.value, fingerprint: sourceFingerprint, cancer_edits: cancerEdits }) });
+      const result = await fetchJson(endpoint, {
+        method: isRevision ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, definition_year: isRevision ? null : name, description, reason, base_version: versionSelect.value, fingerprint: sourceFingerprint, cancer_edits: cancerEdits })
+      });
       editing = false; revising = false; drafts = {}; originals = {}; originalVersionDescription = '';
       await loadVersions(result.id);
       if (currentData) showStatus(isRevision
@@ -836,8 +844,12 @@
       const key = currentData.cancer_key, index = Number(newTree.dataset.indicatorIndex), section = newTree.dataset.section;
       const item = drafts[key].values.newIndicators[index];
       let tree = item[section];
-      if (Array.isArray(tree)) tree = {op:'all', rules:tree.map(condition => ({op:condition.op, field:condition.field,
-        ...(condition.op === 'between' ? {min:condition.min === '' ? null : Number(condition.min), max:condition.max === '' ? null : Number(condition.max)} : {value:condition.value === '' ? null : Number(condition.value)})}))};
+      if (Array.isArray(tree)) tree = {
+        op: 'all', rules: tree.map(condition => ({
+          op: condition.op, field: condition.field,
+          ...(condition.op === 'between' ? { min: condition.min === '' ? null : Number(condition.min), max: condition.max === '' ? null : Number(condition.max) } : { value: condition.value === '' ? null : Number(condition.value) })
+        }))
+      };
       void window.openIndicatorRuleEditor(tree, currentData.field_labels).then(result => {
         if (result) { item[section] = result; render(); restoreDraft(key); updateDraftStatus(); }
       });
