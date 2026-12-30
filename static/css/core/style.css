@@ -491,10 +491,8 @@ a {
 
 .content {
   flex: 1;
-  padding: 28px clamp(24px, 3.5vw, 64px) 56px;
-  max-width: 1760px; 
+  padding: 28px 24px 56px;
   width: 100%;
-  margin: 0 auto;
 }
 
 .site-footer {
@@ -981,7 +979,7 @@ textarea.form-control { resize: vertical; min-height: 80px; }
     box-shadow: 4px 0 20px rgba(0, 0, 0, .15);
   }
   .sidebar.open { transform: translateX(0); }
-  .content { padding: 18px; }
+  .content { padding: 18px 24px; }
   .page-head h1 { font-size: 20px; }
   .naming-grid { grid-template-columns: 1fr; }
 }
